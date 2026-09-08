@@ -1,0 +1,86 @@
+export type LicenseStatus = 'trial' | 'active' | 'expired';
+
+export type DisplayMode = 'super' | 'banners' | 'cadena' | 'reproductor';
+
+export type ScreenOrientation = 'landscape' | 'portrait';
+
+export interface Tenant {
+  id: string;
+  licenseKey: string;
+  slug: string;
+  businessName: string;
+  logoUrl?: string;
+  ownerEmail: string;
+  licenseStatus: LicenseStatus;
+  trialEndsAt: string;
+  licenseExpiresAt?: string;
+  maxScreens: number;
+  maxBanners: number;
+  isPremiumEnabled: boolean; // Habilita CADENA y REPRODUCTOR
+  totalQrScans: number;
+  createdAt: string;
+}
+
+export interface Screen {
+  id: string;
+  tenantId: string;
+  pairingCode: string;
+  isPaired: boolean;
+  screenName: string;
+  displayMode: DisplayMode;
+  orientation: ScreenOrientation;
+  carouselIntervalSeconds: number;
+  liveVideoUrl?: string;
+  livePipIntervalMinutes: number;
+  livePipDurationSeconds: number;
+  loopVideoUrl?: string; // Para plantilla CADENA (micro-clip en bucle)
+  qrEnabled: boolean;
+  tickerEnabled: boolean;
+  tickerText: string;
+  lastPingAt: string;
+}
+
+export interface Category {
+  id: string;
+  tenantId: string;
+  name: string;
+  sortOrder: number;
+  timeStart?: string; // ej. '07:00' (Dayparting)
+  timeEnd?: string;   // ej. '12:00'
+}
+
+export interface Product {
+  id: string;
+  tenantId: string;
+  categoryId: string;
+  name: string;
+  description: string;
+  price: number;
+  originalPrice?: number; // Para mostrar tachado en promociones
+  imageUrl: string;
+  isAvailable: boolean;
+  isFeatured: boolean;    // Destacado en TV
+  isMonthlyPromo: boolean;// Promo del mes en app cliente
+  viewsCount: number;
+  sortOrder: number;
+  updatedAt: string;
+}
+
+export interface PromoBanner {
+  id: string;
+  tenantId: string;
+  imageUrl: string;
+  orientation: ScreenOrientation;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface MobilePromoConfig {
+  id: string;
+  tenantId: string;
+  popupEnabled: boolean;
+  popupTitle: string;
+  popupDescription: string;
+  popupImageUrl?: string;
+  popupButtonText: string;
+}
