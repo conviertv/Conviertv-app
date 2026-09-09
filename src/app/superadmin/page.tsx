@@ -47,6 +47,14 @@ export default function SuperAdminPage() {
     alert('¡Se agregaron 5 espacios adicionales de banners a la cuenta!');
   };
 
+  const handleResetDefaults = () => {
+    if (confirm('¿Restaurar todos los datos a la versión inicial de demostración? Se recargarán platillos, categorías y pantallas demo.')) {
+      Store.resetToDefaults();
+      loadData();
+      alert('¡Datos restaurados a valores iniciales!');
+    }
+  };
+
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 font-sans pb-16">
       {/* HEADER SUPERADMIN */}
@@ -61,9 +69,16 @@ export default function SuperAdminPage() {
           </div>
         </div>
 
-        <div className="text-right">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={handleResetDefaults}
+            className="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white text-xs font-bold border border-zinc-700 transition"
+            title="Recargar datos demo"
+          >
+            Restaurar Datos Demo
+          </button>
           <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">
-            Servidor VPS Hostinger: Activo
+            VPS Hostinger: Activo
           </span>
         </div>
       </header>

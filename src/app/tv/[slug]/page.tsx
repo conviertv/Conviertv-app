@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useMemo, use } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Store, subscribeToSync } from '@/lib/store';
-import { Tenant, Screen, Product, PromoBanner } from '@/lib/types';
+import { Tenant, Screen, Product, Category, PromoBanner } from '@/lib/types';
 import {
   Wifi,
   Maximize2,
@@ -22,24 +22,46 @@ export default function TvPage({ params }: PageProps) {
   const slug = resolvedParams.slug;
 
   const [tenant, setTenant] = useState<Tenant | null>(null);
-  const [screen, setScreen] = useState<Screen | null>(null);
+  const [screens, setScreens] = useState<Screen[]>([]);
+  const [selectedScreenId, setSelectedScreenId] = useState<string>('');
   const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [banners, setBanners] = useState<PromoBanner[]>([]);
   const [pageIndex, setPageIndex] = useState(0);
   const [bannerIndex, setBannerIndex] = useState(0);
   const [isPipActive, setIsPipActive] = useState(false);
   const [currentTime, setCurrentTime] = useState('');
   const [origin, setOrigin] = useState('');
+  const [showControls, setShowControls] = useState(true);
 
   // Carga y sincronización de datos
   const loadData = () => {
     const t = Store.getTenantBySlug(slug);
     if (t) {
       setTenant(t);
-      const screens = Store.getScreens(t.id);
-      if (screens.length > 0) setScreen(screens[0]);
+      const scList = Store.getScreens(t.id);
+      setScreens(scList);
       setProducts(Store.getProducts(t.id));
+      setCategories(Store.getCategories(t.id));
       setBanners(Store.getBanners(t.id));
+
+      if (scList.length > 0) {
+        // Checar si hay pantalla guardada en localStorage para esta TV
+        const savedScreenId = typeof window !== 'undefined' ? localStorage.getItem(`ptv_assigned_screen_${slug}`) : null;
+        if (savedScreenId && scList.some((s) => s.id === savedScreenId)) {
+          setSelectedScreenId(savedScreenId);
+        } else {
+          setSelectedScreenId((prev) => (prev && scList.some((s) => s.id === prev) ? prev : scList[0].id));
+        }
+      }
+    }
+  };
+
+  // Asignar pantalla específica a esta TV
+  const handleSelectScreen = (screenId: string) => {
+    setSelectedScreenId(screenId);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(`ptv_assigned_screen_${slug}`, screenId);
     }
   };
 
@@ -47,6 +69,13 @@ export default function TvPage({ params }: PageProps) {
     loadData();
     if (typeof window !== 'undefined') {
       setOrigin(window.location.origin);
+      // Checar parámetro URL ?screen=
+      const urlParams = new URLSearchParams(window.location.search);
+      const queryScreen = urlParams.get('screen');
+      if (queryScreen) {
+        setSelectedScreenId(queryScreen);
+        localStorage.setItem(`ptv_assigned_screen_${slug}`, queryScreen);
+      }
     }
     const unsubscribe = subscribeToSync(() => {
       loadData();
@@ -54,21 +83,63 @@ export default function TvPage({ params }: PageProps) {
     return () => unsubscribe();
   }, [slug]);
 
+  // Pantalla activa seleccionada
+  const screen = screens.find((s) => s.id === selectedScreenId) || screens[0] || null;
+
+  // Auto-ocultar barra de control en Smart TV tras 3 segundos de inactividad
+  useEffect(() => {
+    let timeout: NodeJS.Timeout;
+    const handleMouseMove = () => {
+      setShowControls(true);
+      clearTimeout(timeout);
+      timeout = setTimeout(() => {
+        setShowControls(false);
+      }, 3500);
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      clearTimeout(timeout);
+    };
+  }, []);
+
   // Reloj en vivo
   useEffect(() => {
-    const timer = setInterval(() => {
+    const updateClock = () => {
       const now = new Date();
       setCurrentTime(
         now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })
       );
-    }, 1000);
+    };
+    updateClock();
+    const timer = setInterval(updateClock, 1000);
     return () => clearInterval(timer);
   }, []);
 
-  // Productos disponibles filtrados por Dayparting si aplica
+  // Dayparting: Filtro inteligente según hora actual del día
   const availableProducts = useMemo(() => {
-    return products.filter((p) => p.isAvailable);
-  }, [products]);
+    const activeProducts = products.filter((p) => p.isAvailable);
+    const now = new Date();
+    const currentHours = now.getHours();
+    const currentMinutes = now.getMinutes();
+    const currentTimeStr = `${String(currentHours).padStart(2, '0')}:${String(currentMinutes).padStart(2, '0')}`;
+
+    // Categorías activas en el horario actual
+    const activeCategoryIds = new Set(
+      categories
+        .filter((cat) => {
+          if (cat.isActive === false) return false;
+          if (!cat.timeStart || !cat.timeEnd) return true; // Todo el día
+          return currentTimeStr >= cat.timeStart && currentTimeStr <= cat.timeEnd;
+        })
+        .map((cat) => cat.id)
+    );
+
+    const scheduled = activeProducts.filter((p) => activeCategoryIds.has(p.categoryId));
+    // Si ninguna coincide con el horario (ej. fuera de turno), mostrar todos los disponibles
+    return scheduled.length > 0 ? scheduled : activeProducts;
+  }, [products, categories]);
 
   const itemsPerPage = screen?.orientation === 'portrait' ? 4 : 6;
   const totalPages = Math.ceil(availableProducts.length / itemsPerPage) || 1;
@@ -153,6 +224,7 @@ export default function TvPage({ params }: PageProps) {
     );
   }
 
+
   const qrUrl = `${origin}/m/${tenant.slug}`;
   const currentProducts = availableProducts.slice(
     pageIndex * itemsPerPage,
@@ -188,11 +260,33 @@ export default function TvPage({ params }: PageProps) {
                 Menú en Vivo
               </span>
             </h1>
-            <p className="text-xs text-zinc-400">Precios actualizados al instante</p>
+            <p className="text-xs text-zinc-400">
+              {screen.screenName} • Precios actualizados al instante
+            </p>
           </div>
         </div>
 
+        {/* SELECTOR DE PANTALLAS RÁPIDO & RELOJ */}
         <div className="flex items-center gap-6">
+          {/* Selector visible en hover/movimiento */}
+          {showControls && screens.length > 1 && (
+            <div className="flex items-center gap-1.5 bg-zinc-950/80 border border-zinc-800 p-1 rounded-2xl animate-fadeIn">
+              {screens.map((sc) => (
+                <button
+                  key={sc.id}
+                  onClick={() => handleSelectScreen(sc.id)}
+                  className={`px-3 py-1 text-xs font-bold rounded-xl transition ${
+                    sc.id === screen.id
+                      ? 'bg-amber-500 text-zinc-950 shadow'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  {sc.screenName.split('-')[0].trim()}
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="text-right">
             <span className="text-2xl font-black font-mono tracking-wider text-amber-400">
               {currentTime}
@@ -201,9 +295,12 @@ export default function TvPage({ params }: PageProps) {
               Servicio Abierto
             </p>
           </div>
+
           <button
             onClick={toggleFullscreen}
-            className="p-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white transition opacity-60 hover:opacity-100"
+            className={`p-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white transition ${
+              showControls ? 'opacity-90' : 'opacity-0'
+            }`}
             title="Pantalla Completa"
           >
             <Maximize2 className="w-5 h-5" />
@@ -234,7 +331,12 @@ export default function TvPage({ params }: PageProps) {
                       alt={product.name}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                     />
-                    {product.isMonthlyPromo && (
+                    {product.badge && (
+                      <span className="absolute top-3 right-3 bg-amber-500 text-zinc-950 text-[10px] font-black uppercase px-2.5 py-1 rounded-full shadow-lg">
+                        {product.badge}
+                      </span>
+                    )}
+                    {product.isMonthlyPromo && !product.badge && (
                       <span className="absolute top-3 left-3 bg-rose-600 text-white text-[11px] font-extrabold uppercase px-3 py-1 rounded-full shadow-lg flex items-center gap-1">
                         <Sparkles className="w-3 h-3" /> Promo Especial
                       </span>
@@ -270,6 +372,7 @@ export default function TvPage({ params }: PageProps) {
                 </div>
               ))}
             </div>
+
 
             {/* Paginador indicador */}
             {totalPages > 1 && (
@@ -349,12 +452,17 @@ export default function TvPage({ params }: PageProps) {
                     key={product.id}
                     className="bg-zinc-900/90 rounded-2xl p-3 border border-zinc-800 flex flex-col justify-between"
                   >
-                    <div className="h-28 w-full rounded-xl overflow-hidden mb-2">
+                    <div className="relative h-28 w-full rounded-xl overflow-hidden mb-2">
                       <img
                         src={product.imageUrl}
                         alt={product.name}
                         className="w-full h-full object-cover"
                       />
+                      {product.badge && (
+                        <span className="absolute top-2 right-2 bg-amber-500 text-zinc-950 text-[9px] font-black uppercase px-2 py-0.5 rounded-full shadow">
+                          {product.badge}
+                        </span>
+                      )}
                     </div>
                     <div>
                       <h4 className="font-extrabold text-white text-base line-clamp-1">

@@ -11,6 +11,8 @@ export interface Tenant {
   businessName: string;
   logoUrl?: string;
   ownerEmail: string;
+  phone?: string;
+  currency?: string; // Por defecto 'MXN' o '$'
   licenseStatus: LicenseStatus;
   trialEndsAt: string;
   licenseExpiresAt?: string;
@@ -47,6 +49,7 @@ export interface Category {
   sortOrder: number;
   timeStart?: string; // ej. '07:00' (Dayparting)
   timeEnd?: string;   // ej. '12:00'
+  isActive?: boolean;
 }
 
 export interface Product {
@@ -58,6 +61,7 @@ export interface Product {
   price: number;
   originalPrice?: number; // Para mostrar tachado en promociones
   imageUrl: string;
+  badge?: string;         // Etiqueta destacada: 'POPULAR', 'NUEVO', '2x1', etc.
   isAvailable: boolean;
   isFeatured: boolean;    // Destacado en TV
   isMonthlyPromo: boolean;// Promo del mes en app cliente
@@ -69,6 +73,7 @@ export interface Product {
 export interface PromoBanner {
   id: string;
   tenantId: string;
+  title?: string;
   imageUrl: string;
   orientation: ScreenOrientation;
   isActive: boolean;
@@ -84,3 +89,4 @@ export interface MobilePromoConfig {
   popupImageUrl?: string;
   popupButtonText: string;
 }
+

@@ -139,14 +139,37 @@ export const Store = {
     return tenantId ? screens.filter((s) => s.tenantId === tenantId) : screens;
   },
 
+  getScreenById(screenId: string): Screen | undefined {
+    return this.getScreens().find((s) => s.id === screenId);
+  },
+
   getScreenByPairingCode(code: string): Screen | undefined {
     return this.getScreens().find((s) => s.pairingCode.toUpperCase() === code.trim().toUpperCase());
   },
 
+  addScreen(screen: Omit<Screen, 'id' | 'lastPingAt'>): Screen {
+    const all = getStored<Screen[]>(STORAGE_KEYS.SCREENS, INITIAL_SCREENS);
+    const newScreen: Screen = {
+      ...screen,
+      id: `screen-${Date.now()}`,
+      lastPingAt: new Date().toISOString(),
+    };
+    all.push(newScreen);
+    setStored(STORAGE_KEYS.SCREENS, all);
+    notifySync('SCREEN_ADDED', newScreen);
+    return newScreen;
+  },
+
   updateScreen(updated: Screen): void {
-    const screens = this.getScreens().map((s) => (s.id === updated.id ? updated : s));
+    const screens = this.getScreens().map((s) => (s.id === updated.id ? { ...updated, lastPingAt: new Date().toISOString() } : s));
     setStored(STORAGE_KEYS.SCREENS, screens);
     notifySync('SCREEN_UPDATED', updated);
+  },
+
+  deleteScreen(screenId: string): void {
+    const all = getStored<Screen[]>(STORAGE_KEYS.SCREENS, INITIAL_SCREENS).filter((s) => s.id !== screenId);
+    setStored(STORAGE_KEYS.SCREENS, all);
+    notifySync('SCREEN_DELETED', { screenId });
   },
 
   updateDisplayMode(screenId: string, mode: DisplayMode): void {
@@ -171,16 +194,50 @@ export const Store = {
 
   // CATEGORIES
   getCategories(tenantId: string): Category[] {
-    return getStored<Category[]>(STORAGE_KEYS.CATEGORIES, INITIAL_CATEGORIES).filter(
-      (c) => c.tenantId === tenantId
+    return getStored<Category[]>(STORAGE_KEYS.CATEGORIES, INITIAL_CATEGORIES)
+      .filter((c) => c.tenantId === tenantId)
+      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+  },
+
+  addCategory(tenantId: string, name: string, timeStart?: string, timeEnd?: string): Category {
+    const all = getStored<Category[]>(STORAGE_KEYS.CATEGORIES, INITIAL_CATEGORIES);
+    const tenantCats = all.filter((c) => c.tenantId === tenantId);
+    const newCat: Category = {
+      id: `cat-${Date.now()}`,
+      tenantId,
+      name,
+      sortOrder: tenantCats.length + 1,
+      timeStart: timeStart || undefined,
+      timeEnd: timeEnd || undefined,
+      isActive: true,
+    };
+    all.push(newCat);
+    setStored(STORAGE_KEYS.CATEGORIES, all);
+    notifySync('CATEGORY_ADDED', newCat);
+    return newCat;
+  },
+
+  updateCategory(updated: Category): void {
+    const all = getStored<Category[]>(STORAGE_KEYS.CATEGORIES, INITIAL_CATEGORIES).map((c) =>
+      c.id === updated.id ? updated : c
     );
+    setStored(STORAGE_KEYS.CATEGORIES, all);
+    notifySync('CATEGORY_UPDATED', updated);
+  },
+
+  deleteCategory(categoryId: string): void {
+    const all = getStored<Category[]>(STORAGE_KEYS.CATEGORIES, INITIAL_CATEGORIES).filter(
+      (c) => c.id !== categoryId
+    );
+    setStored(STORAGE_KEYS.CATEGORIES, all);
+    notifySync('CATEGORY_DELETED', { categoryId });
   },
 
   // PRODUCTS
   getProducts(tenantId: string): Product[] {
-    return getStored<Product[]>(STORAGE_KEYS.PRODUCTS, INITIAL_PRODUCTS).filter(
-      (p) => p.tenantId === tenantId
-    );
+    return getStored<Product[]>(STORAGE_KEYS.PRODUCTS, INITIAL_PRODUCTS)
+      .filter((p) => p.tenantId === tenantId)
+      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
   },
 
   toggleProductAvailability(productId: string): void {
@@ -213,6 +270,14 @@ export const Store = {
     return newProd;
   },
 
+  updateProduct(updated: Product): void {
+    const all = getStored<Product[]>(STORAGE_KEYS.PRODUCTS, INITIAL_PRODUCTS).map((p) =>
+      p.id === updated.id ? { ...updated, updatedAt: new Date().toISOString() } : p
+    );
+    setStored(STORAGE_KEYS.PRODUCTS, all);
+    notifySync('PRODUCT_UPDATED', updated);
+  },
+
   deleteProduct(productId: string): void {
     const all = getStored<Product[]>(STORAGE_KEYS.PRODUCTS, INITIAL_PRODUCTS).filter(
       (p) => p.id !== productId
@@ -230,12 +295,12 @@ export const Store = {
 
   // BANNERS
   getBanners(tenantId: string): PromoBanner[] {
-    return getStored<PromoBanner[]>(STORAGE_KEYS.BANNERS, INITIAL_BANNERS).filter(
-      (b) => b.tenantId === tenantId
-    );
+    return getStored<PromoBanner[]>(STORAGE_KEYS.BANNERS, INITIAL_BANNERS)
+      .filter((b) => b.tenantId === tenantId)
+      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
   },
 
-  addBanner(tenantId: string, imageUrl: string, orientation: ScreenOrientation): boolean {
+  addBanner(tenantId: string, imageUrl: string, orientation: ScreenOrientation, title?: string): boolean {
     const tenant = this.getTenants().find((t) => t.id === tenantId);
     const banners = this.getBanners(tenantId);
     const max = tenant ? tenant.maxBanners : 10;
@@ -247,6 +312,7 @@ export const Store = {
       id: `ban-${Date.now()}`,
       tenantId,
       imageUrl,
+      title: title || `Banner publicitario ${banners.length + 1}`,
       orientation,
       isActive: true,
       sortOrder: banners.length + 1,
@@ -255,6 +321,22 @@ export const Store = {
     setStored(STORAGE_KEYS.BANNERS, all);
     notifySync('BANNER_ADDED', newBanner);
     return true;
+  },
+
+  toggleBannerActive(bannerId: string): void {
+    const all = getStored<PromoBanner[]>(STORAGE_KEYS.BANNERS, INITIAL_BANNERS).map((b) =>
+      b.id === bannerId ? { ...b, isActive: !b.isActive } : b
+    );
+    setStored(STORAGE_KEYS.BANNERS, all);
+    notifySync('BANNER_UPDATED', { bannerId });
+  },
+
+  deleteBanner(bannerId: string): void {
+    const all = getStored<PromoBanner[]>(STORAGE_KEYS.BANNERS, INITIAL_BANNERS).filter(
+      (b) => b.id !== bannerId
+    );
+    setStored(STORAGE_KEYS.BANNERS, all);
+    notifySync('BANNER_DELETED', { bannerId });
   },
 
   // MOBILE PROMO
@@ -267,4 +349,17 @@ export const Store = {
     setStored(STORAGE_KEYS.MOBILE_PROMO, promo);
     notifySync('MOBILE_PROMO_UPDATED', promo);
   },
+
+  // RESET A VALORES INICIALES (UTILIDAD DEV)
+  resetToDefaults(): void {
+    if (typeof window === 'undefined') return;
+    localStorage.removeItem(STORAGE_KEYS.TENANTS);
+    localStorage.removeItem(STORAGE_KEYS.SCREENS);
+    localStorage.removeItem(STORAGE_KEYS.CATEGORIES);
+    localStorage.removeItem(STORAGE_KEYS.PRODUCTS);
+    localStorage.removeItem(STORAGE_KEYS.BANNERS);
+    localStorage.removeItem(STORAGE_KEYS.MOBILE_PROMO);
+    notifySync('RESET_ALL');
+  },
 };
+

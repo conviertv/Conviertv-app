@@ -186,10 +186,15 @@ export default function ClientMenuPage({ params }: PageProps) {
               />
 
               <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 flex-wrap">
                   <h3 className="text-sm font-black text-white truncate">{p.name}</h3>
-                  {p.isMonthlyPromo && (
-                    <span className="text-[10px] bg-rose-500/20 text-rose-400 font-bold px-1.5 py-0.2 rounded border border-rose-500/30">
+                  {p.badge && (
+                    <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                      {p.badge}
+                    </span>
+                  )}
+                  {p.isMonthlyPromo && !p.badge && (
+                    <span className="text-[9px] bg-rose-500/20 text-rose-400 font-bold px-1.5 py-0.5 rounded border border-rose-500/30">
                       Oferta
                     </span>
                   )}
@@ -283,7 +288,14 @@ export default function ClientMenuPage({ params }: PageProps) {
               />
             </div>
 
-            <h2 className="text-lg font-black text-white">{selectedProduct.name}</h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-lg font-black text-white">{selectedProduct.name}</h2>
+              {selectedProduct.badge && (
+                <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                  {selectedProduct.badge}
+                </span>
+              )}
+            </div>
             <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
               {selectedProduct.description}
             </p>
