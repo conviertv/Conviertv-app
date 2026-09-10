@@ -36,6 +36,8 @@ import {
   Save,
   Tag,
   Monitor,
+  BarChart3,
+  UtensilsCrossed,
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -241,6 +243,7 @@ export default function AdminPage() {
   // Modal de Producto (Crear / Editar)
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [productToDelete, setProductToDelete] = useState<{ id: string; name: string } | null>(null);
   const [prodForm, setProdForm] = useState({
     name: '',
     categoryId: '',
@@ -356,12 +359,12 @@ export default function AdminPage() {
     if (editingProduct) {
       const updated: Product = {
         ...editingProduct,
-        name: prodForm.name,
+        name: prodForm.name.trim(),
         categoryId: prodForm.categoryId || categories[0]?.id || 'cat-1',
         price: priceNum,
         originalPrice: isNaN(origPriceNum as number) ? undefined : origPriceNum,
         badge: prodForm.badge.trim() || undefined,
-        imageUrl: prodForm.imageUrl.trim(),
+        imageUrl: prodForm.imageUrl.trim() || 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?w=600&auto=format&fit=crop&q=80',
         description: prodForm.description.trim(),
         isAvailable: prodForm.isAvailable,
         isFeatured: prodForm.isFeatured,
@@ -369,37 +372,40 @@ export default function AdminPage() {
         updatedAt: new Date().toISOString(),
       };
       Store.updateProduct(updated);
-      triggerFeedback('Producto actualizado correctamente');
+      loadData();
+      triggerFeedback('Platillo actualizado correctamente');
     } else {
       Store.addProduct({
         tenantId: currentTenant.id,
         categoryId: prodForm.categoryId || categories[0]?.id || 'cat-1',
-        name: prodForm.name,
-        description: prodForm.description,
+        name: prodForm.name.trim(),
+        description: prodForm.description.trim(),
         price: priceNum,
         originalPrice: isNaN(origPriceNum as number) ? undefined : origPriceNum,
         badge: prodForm.badge.trim() || undefined,
-        imageUrl: prodForm.imageUrl || 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?w=600&auto=format&fit=crop&q=80',
+        imageUrl: prodForm.imageUrl.trim() || 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?w=600&auto=format&fit=crop&q=80',
         isAvailable: prodForm.isAvailable,
         isFeatured: prodForm.isFeatured,
         isMonthlyPromo: prodForm.isMonthlyPromo,
         sortOrder: products.length + 1,
       });
-      triggerFeedback('Nuevo producto agregado con éxito');
+      loadData();
+      triggerFeedback('Platillo agregado al catálogo');
     }
 
     setProductModalOpen(false);
   };
 
   const handleDeleteProduct = (productId: string, name: string) => {
-    if (confirm(`¿Estás seguro de eliminar el producto "${name}"?`)) {
-      Store.deleteProduct(productId);
-      triggerFeedback('Producto eliminado');
-    }
+    Store.deleteProduct(productId);
+    loadData();
+    setProductToDelete(null);
+    triggerFeedback(`"${name}" eliminado del menú`);
   };
 
   const handleToggleAvailable = (productId: string) => {
     Store.toggleProductAvailability(productId);
+    loadData();
   };
 
   // Manejadores de Categorías
@@ -436,6 +442,7 @@ export default function AdminPage() {
         timeEnd: catForm.timeEnd.trim() || undefined,
         isActive: catForm.isActive,
       });
+      loadData();
       triggerFeedback('Categoría actualizada');
     } else {
       Store.addCategory(
@@ -444,6 +451,7 @@ export default function AdminPage() {
         catForm.timeStart.trim() || undefined,
         catForm.timeEnd.trim() || undefined
       );
+      loadData();
       triggerFeedback('Nueva categoría creada');
     }
     setCategoryModalOpen(false);
@@ -452,6 +460,7 @@ export default function AdminPage() {
   const handleDeleteCategory = (categoryId: string, name: string) => {
     if (confirm(`¿Eliminar categoría "${name}"?`)) {
       Store.deleteCategory(categoryId);
+      loadData();
       triggerFeedback('Categoría eliminada');
     }
   };
@@ -495,6 +504,7 @@ export default function AdminPage() {
     } else {
       setNewBannerUrl('');
       setBannerTitle('');
+      loadData();
       triggerFeedback('¡Banner agregado correctamente!');
     }
   };
@@ -502,12 +512,14 @@ export default function AdminPage() {
   const handleDeleteBanner = (bannerId: string) => {
     if (confirm('¿Eliminar este banner publicitario?')) {
       Store.deleteBanner(bannerId);
+      loadData();
       triggerFeedback('Banner eliminado');
     }
   };
 
   const handleToggleBanner = (bannerId: string) => {
     Store.toggleBannerActive(bannerId);
+    loadData();
   };
 
   // Manejador Promo Móvil
@@ -515,6 +527,7 @@ export default function AdminPage() {
     e.preventDefault();
     if (!mobilePromo) return;
     Store.updateMobilePromo(mobilePromo);
+    loadData();
     triggerFeedback('Popup del menú móvil guardado');
   };
 
@@ -536,7 +549,7 @@ export default function AdminPage() {
 
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 font-sans pb-28 selection:bg-amber-500 selection:text-zinc-950">
+    <div className="min-h-screen bg-[#0e1015] text-zinc-100 font-sans pb-32 selection:bg-amber-500 selection:text-zinc-950">
       {/* MENSAJE FLOTANTE DE FEEDBACK */}
       {feedbackMsg && (
         <div className="fixed top-4 right-4 z-50 bg-emerald-500 text-zinc-950 px-4 py-2 rounded-2xl font-black text-xs shadow-2xl flex items-center gap-2 animate-bounce">
@@ -544,8 +557,8 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* HEADER SUPERIOR */}
-      <header className="sticky top-0 z-30 bg-zinc-900/95 backdrop-blur-md border-b border-zinc-800 px-4 py-3 shadow-md flex items-center justify-between">
+      {/* HEADER SUPERIOR (CONSERVADO INTACTO) */}
+      <header className="sticky top-0 z-30 bg-[#14161f]/95 backdrop-blur-xl border-b border-white/[0.08] px-4 py-3 shadow-md flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400">
             <StoreIcon className="w-5 h-5" />
@@ -579,70 +592,6 @@ export default function AdminPage() {
         </div>
       </header>
 
-      {/* TABS DE NAVEGACIÓN MÓVIL */}
-      <nav className="flex bg-zinc-900 border-b border-zinc-800 px-2 sticky top-[57px] z-20 overflow-x-auto scrollbar-none">
-        <button
-          onClick={() => setActiveTab('products')}
-          className={`flex-1 min-w-[95px] py-3 text-xs font-bold text-center border-b-2 transition ${
-            activeTab === 'products'
-              ? 'border-amber-400 text-amber-400'
-              : 'border-transparent text-zinc-400 hover:text-zinc-200'
-          }`}
-        >
-          Productos ({products.length})
-        </button>
-        <button
-          onClick={() => setActiveTab('categories')}
-          className={`flex-1 min-w-[95px] py-3 text-xs font-bold text-center border-b-2 transition ${
-            activeTab === 'categories'
-              ? 'border-amber-400 text-amber-400'
-              : 'border-transparent text-zinc-400 hover:text-zinc-200'
-          }`}
-        >
-          Turnos / Horarios
-        </button>
-        <button
-          onClick={() => setActiveTab('screens')}
-          className={`flex-1 min-w-[95px] py-3 text-xs font-bold text-center border-b-2 transition ${
-            activeTab === 'screens'
-              ? 'border-amber-400 text-amber-400'
-              : 'border-transparent text-zinc-400 hover:text-zinc-200'
-          }`}
-        >
-          Pantallas TV ({screens.length})
-        </button>
-        <button
-          onClick={() => setActiveTab('banners')}
-          className={`flex-1 min-w-[95px] py-3 text-xs font-bold text-center border-b-2 transition ${
-            activeTab === 'banners'
-              ? 'border-amber-400 text-amber-400'
-              : 'border-transparent text-zinc-400 hover:text-zinc-200'
-          }`}
-        >
-          Banners ({banners.length}/{currentTenant.maxBanners})
-        </button>
-        <button
-          onClick={() => setActiveTab('mobile')}
-          className={`flex-1 min-w-[95px] py-3 text-xs font-bold text-center border-b-2 transition ${
-            activeTab === 'mobile'
-              ? 'border-amber-400 text-amber-400'
-              : 'border-transparent text-zinc-400 hover:text-zinc-200'
-          }`}
-        >
-          Popup QR
-        </button>
-        <button
-          onClick={() => setActiveTab('stats')}
-          className={`flex-1 min-w-[95px] py-3 text-xs font-bold text-center border-b-2 transition ${
-            activeTab === 'stats'
-              ? 'border-amber-400 text-amber-400'
-              : 'border-transparent text-zinc-400 hover:text-zinc-200'
-          }`}
-        >
-          Métricas
-        </button>
-      </nav>
-
       {/* CONTENIDO PRINCIPAL */}
       <main className="p-4 max-w-2xl mx-auto space-y-6 mt-2">
         {/* ============================================================== */}
@@ -664,15 +613,15 @@ export default function AdminPage() {
             </div>
 
             {/* BUSCADOR Y FILTRO DE CATEGORÍAS */}
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <div className="relative">
                 <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-zinc-400" />
                 <input
                   type="text"
                   value={productSearch}
                   onChange={(e) => setProductSearch(e.target.value)}
-                  placeholder="Buscar producto por nombre..."
-                  className="w-full bg-zinc-900 border border-zinc-800 rounded-2xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
+                  placeholder="Buscar platillo o ingrediente..."
+                  className="w-full bg-[#14161f] border border-white/[0.08] rounded-2xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 shadow-inner"
                 />
               </div>
 
@@ -680,10 +629,10 @@ export default function AdminPage() {
               <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
                 <button
                   onClick={() => setSelectedCatFilter('all')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition ${
+                  className={`px-3.5 py-1.5 rounded-2xl text-xs font-bold whitespace-nowrap transition ${
                     selectedCatFilter === 'all'
-                      ? 'bg-amber-500 text-zinc-950 shadow'
-                      : 'bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-800'
+                      ? 'bg-amber-500 text-zinc-950 font-black shadow-md'
+                      : 'bg-[#181a24] text-zinc-400 hover:text-white border border-white/[0.08]'
                   }`}
                 >
                   Todos ({products.length})
@@ -692,10 +641,10 @@ export default function AdminPage() {
                   <button
                     key={cat.id}
                     onClick={() => setSelectedCatFilter(cat.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition ${
+                    className={`px-3.5 py-1.5 rounded-2xl text-xs font-bold whitespace-nowrap transition ${
                       selectedCatFilter === cat.id
-                        ? 'bg-amber-500 text-zinc-950 shadow'
-                        : 'bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-800'
+                        ? 'bg-amber-500 text-zinc-950 font-black shadow-md'
+                        : 'bg-[#181a24] text-zinc-400 hover:text-white border border-white/[0.08]'
                     }`}
                   >
                     {cat.name}
@@ -709,23 +658,23 @@ export default function AdminPage() {
               {filteredProducts.map((product) => (
                 <div
                   key={product.id}
-                  className={`p-3.5 rounded-2xl border transition flex items-center gap-3.5 ${
+                  className={`p-3.5 rounded-3xl border transition flex items-center gap-3.5 ${
                     product.isAvailable
-                      ? 'bg-zinc-900/90 border-zinc-800'
-                      : 'bg-zinc-900/40 border-zinc-800/40 opacity-60'
+                      ? 'bg-[#181a24] border-white/[0.08] shadow-sm hover:border-white/[0.16]'
+                      : 'bg-[#181a24]/50 border-white/[0.04] opacity-60'
                   }`}
                 >
                   <img
                     src={product.imageUrl}
                     alt={product.name}
-                    className="w-16 h-16 rounded-xl object-cover bg-zinc-800 flex-shrink-0"
+                    className="w-16 h-16 rounded-2xl object-cover bg-[#14161f] flex-shrink-0 shadow-sm"
                   />
 
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <h3 className="text-sm font-black text-white truncate">{product.name}</h3>
                       {product.badge && (
-                        <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                        <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/30">
                           {product.badge}
                         </span>
                       )}
@@ -750,10 +699,10 @@ export default function AdminPage() {
                     {/* Switch Disponible / Agotado */}
                     <button
                       onClick={() => handleToggleAvailable(product.id)}
-                      className={`px-2.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1 transition ${
+                      className={`px-3 py-1.5 rounded-2xl text-xs font-black flex items-center gap-1.5 transition ${
                         product.isAvailable
-                          ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                          : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
+                          ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25'
+                          : 'bg-rose-500/15 text-rose-400 border border-rose-500/30 hover:bg-rose-500/25'
                       }`}
                       title={product.isAvailable ? 'Marcar como agotado' : 'Marcar como disponible'}
                     >
@@ -771,17 +720,17 @@ export default function AdminPage() {
                     {/* Botón Editar */}
                     <button
                       onClick={() => handleOpenProductModal(product)}
-                      className="p-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white transition"
-                      title="Editar producto"
+                      className="p-2.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 hover:text-white border border-white/[0.06] transition"
+                      title="Editar platillo"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
 
                     {/* Botón Eliminar */}
                     <button
-                      onClick={() => handleDeleteProduct(product.id, product.name)}
-                      className="p-2 rounded-xl bg-zinc-800 hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 transition"
-                      title="Eliminar producto"
+                      onClick={() => setProductToDelete({ id: product.id, name: product.name })}
+                      className="p-2.5 rounded-2xl bg-white/[0.06] hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 border border-white/[0.06] hover:border-rose-500/30 transition"
+                      title="Eliminar platillo"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -822,12 +771,12 @@ export default function AdminPage() {
                 return (
                   <div
                     key={category.id}
-                    className="p-4 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-between"
+                    className="p-4 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm flex items-center justify-between"
                   >
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
                         <h3 className="text-sm font-black text-white">{category.name}</h3>
-                        <span className="text-[11px] text-zinc-400 bg-zinc-800 px-2 py-0.5 rounded-lg">
+                        <span className="text-[11px] text-zinc-300 bg-white/[0.08] px-2.5 py-0.5 rounded-lg border border-white/[0.06]">
                           {count} platillos
                         </span>
                       </div>
@@ -837,7 +786,7 @@ export default function AdminPage() {
                           <span>Turno programado: {category.timeStart} a {category.timeEnd}</span>
                         </div>
                       ) : (
-                        <div className="flex items-center gap-1.5 text-xs text-zinc-500">
+                        <div className="flex items-center gap-1.5 text-xs text-zinc-400">
                           <Clock className="w-3.5 h-3.5" />
                           <span>Disponible todo el día</span>
                         </div>
@@ -847,14 +796,14 @@ export default function AdminPage() {
                     <div className="flex items-center gap-2">
                       <button
                         onClick={() => handleOpenCategoryModal(category)}
-                        className="p-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white transition"
+                        className="p-2.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 hover:text-white border border-white/[0.06] transition"
                         title="Editar categoría"
                       >
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
                       <button
                         onClick={() => handleDeleteCategory(category.id, category.name)}
-                        className="p-2 rounded-xl bg-zinc-800 hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 transition"
+                        className="p-2.5 rounded-2xl bg-white/[0.06] hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 border border-white/[0.06] hover:border-rose-500/30 transition"
                         title="Eliminar categoría"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -874,7 +823,7 @@ export default function AdminPage() {
           <div className="space-y-6">
             {/* SELECTOR DE PANTALLA ACTIVA */}
             {screens.length > 1 && (
-              <div className="p-4 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-2">
+              <div className="p-4 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm space-y-2.5">
                 <label className="text-xs font-bold text-zinc-400 uppercase tracking-wider">
                   Selecciona la Pantalla a Configurar:
                 </label>
@@ -883,14 +832,14 @@ export default function AdminPage() {
                     <button
                       key={sc.id}
                       onClick={() => setSelectedScreenId(sc.id)}
-                      className={`p-3 rounded-xl text-left border transition ${
+                      className={`p-3.5 rounded-2xl text-left border transition ${
                         sc.id === currentScreen.id
-                          ? 'bg-amber-500/10 border-amber-500/40 text-amber-400 font-black'
-                          : 'bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-zinc-700 font-medium'
+                          ? 'bg-amber-500/15 border-amber-500/40 text-amber-400 font-black shadow-sm'
+                          : 'bg-[#12141c] border-white/[0.06] text-zinc-300 hover:border-white/[0.14] font-medium'
                       }`}
                     >
                       <p className="text-xs">{sc.screenName}</p>
-                      <p className="text-[10px] text-zinc-500 font-mono mt-0.5">PIN: {sc.pairingCode}</p>
+                      <p className="text-[10px] text-zinc-400 font-mono mt-0.5">PIN: {sc.pairingCode}</p>
                     </button>
                   ))}
                 </div>
@@ -898,15 +847,15 @@ export default function AdminPage() {
             )}
 
             {/* DETALLES DE LA PANTALLA */}
-            <div className="p-5 rounded-3xl bg-zinc-900 border border-zinc-800 space-y-5">
-              <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+            <div className="p-5 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm space-y-5">
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
                 <div>
                   <h3 className="text-base font-black text-white">{currentScreen.screenName}</h3>
                   <p className="text-xs text-zinc-400">
                     PIN de Vinculación: <span className="font-mono text-amber-400 font-bold">{currentScreen.pairingCode}</span>
                   </p>
                 </div>
-                <div className="flex items-center gap-1.5 text-xs text-emerald-400 font-bold bg-emerald-500/10 px-2.5 py-1 rounded-xl border border-emerald-500/20">
+                <div className="flex items-center gap-1.5 text-xs text-emerald-400 font-bold bg-emerald-500/10 px-3 py-1.5 rounded-2xl border border-emerald-500/20">
                   <div className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" /> Sincronizada
                 </div>
               </div>
@@ -917,10 +866,10 @@ export default function AdminPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     onClick={() => handleChangeDisplayMode('super')}
-                    className={`p-3 rounded-2xl border text-left transition ${
+                    className={`p-3.5 rounded-2xl border text-left transition ${
                       currentScreen.displayMode === 'super'
                         ? 'bg-amber-500 text-zinc-950 border-amber-400 font-black shadow-lg'
-                        : 'bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-zinc-700'
+                        : 'bg-[#12141c] border-white/[0.06] text-zinc-300 hover:border-white/[0.14]'
                     }`}
                   >
                     <p className="text-xs font-black">1. SUPER</p>
@@ -929,10 +878,10 @@ export default function AdminPage() {
 
                   <button
                     onClick={() => handleChangeDisplayMode('banners')}
-                    className={`p-3 rounded-2xl border text-left transition ${
+                    className={`p-3.5 rounded-2xl border text-left transition ${
                       currentScreen.displayMode === 'banners'
                         ? 'bg-amber-500 text-zinc-950 border-amber-400 font-black shadow-lg'
-                        : 'bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-zinc-700'
+                        : 'bg-[#12141c] border-white/[0.06] text-zinc-300 hover:border-white/[0.14]'
                     }`}
                   >
                     <p className="text-xs font-black">2. BANNERS</p>
@@ -941,10 +890,10 @@ export default function AdminPage() {
 
                   <button
                     onClick={() => handleChangeDisplayMode('cadena')}
-                    className={`p-3 rounded-2xl border text-left transition ${
+                    className={`p-3.5 rounded-2xl border text-left transition ${
                       currentScreen.displayMode === 'cadena'
                         ? 'bg-amber-500 text-zinc-950 border-amber-400 font-black shadow-lg'
-                        : 'bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-zinc-700'
+                        : 'bg-[#12141c] border-white/[0.06] text-zinc-300 hover:border-white/[0.14]'
                     }`}
                   >
                     <div className="flex items-center justify-between">
@@ -956,10 +905,10 @@ export default function AdminPage() {
 
                   <button
                     onClick={() => handleChangeDisplayMode('reproductor')}
-                    className={`p-3 rounded-2xl border text-left transition ${
+                    className={`p-3.5 rounded-2xl border text-left transition ${
                       currentScreen.displayMode === 'reproductor'
                         ? 'bg-amber-500 text-zinc-950 border-amber-400 font-black shadow-lg'
-                        : 'bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-zinc-700'
+                        : 'bg-[#12141c] border-white/[0.06] text-zinc-300 hover:border-white/[0.14]'
                     }`}
                   >
                     <div className="flex items-center justify-between">
@@ -1083,7 +1032,7 @@ export default function AdminPage() {
             </div>
 
             {/* FORMULARIO NUEVO BANNER */}
-            <form onSubmit={handleAddBanner} className="p-4 rounded-3xl bg-zinc-900 border border-zinc-800 space-y-3">
+            <form onSubmit={handleAddBanner} className="p-5 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm space-y-3.5">
               <h3 className="text-xs font-black text-white uppercase tracking-wider">Agregar Nuevo Banner</h3>
               <div>
                 <label className="text-[11px] text-zinc-400 block mb-1">Título o Campaña:</label>
@@ -1092,7 +1041,7 @@ export default function AdminPage() {
                   value={bannerTitle}
                   onChange={(e) => setBannerTitle(e.target.value)}
                   placeholder="Ej. Promoción 2x1 Jueves Taqueros"
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
+                  className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
                 />
               </div>
               <div>
@@ -1102,7 +1051,7 @@ export default function AdminPage() {
                   value={newBannerUrl}
                   onChange={(e) => setNewBannerUrl(e.target.value)}
                   placeholder="https://images.unsplash.com/photo-..."
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
+                  className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
                   required
                 />
               </div>
@@ -1110,7 +1059,7 @@ export default function AdminPage() {
                 <select
                   value={bannerOrientation}
                   onChange={(e) => setBannerOrientation(e.target.value as ScreenOrientation)}
-                  className="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
+                  className="bg-[#12141c] border border-white/[0.08] rounded-2xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
                 >
                   <option value="landscape">Horizontal (16:9)</option>
                   <option value="portrait">Vertical (9:16)</option>
@@ -1118,7 +1067,7 @@ export default function AdminPage() {
 
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black shadow transition"
+                  className="px-4 py-2 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black shadow-md transition"
                 >
                   Subir Banner
                 </button>
@@ -1131,18 +1080,18 @@ export default function AdminPage() {
               {banners.map((b) => (
                 <div
                   key={b.id}
-                  className={`rounded-2xl border overflow-hidden transition relative ${
-                    b.isActive ? 'bg-zinc-900 border-zinc-800' : 'bg-zinc-900/40 border-zinc-800/40 opacity-50'
+                  className={`rounded-3xl border overflow-hidden transition relative shadow-sm ${
+                    b.isActive ? 'bg-[#181a24] border-white/[0.08]' : 'bg-[#181a24]/50 border-white/[0.04] opacity-50'
                   }`}
                 >
-                  <div className="relative h-36 w-full bg-zinc-800">
+                  <div className="relative h-36 w-full bg-[#14161f]">
                     <img src={b.imageUrl} alt={b.title || 'Banner'} className="w-full h-full object-cover" />
-                    <span className="absolute top-2 left-2 bg-zinc-950/80 backdrop-blur-md px-2 py-0.5 rounded-lg text-[10px] font-mono text-amber-400 uppercase">
+                    <span className="absolute top-2 left-2 bg-black/60 backdrop-blur-md px-2.5 py-0.5 rounded-lg text-[10px] font-mono text-amber-400 uppercase border border-white/[0.08]">
                       {b.orientation}
                     </span>
                   </div>
 
-                  <div className="p-3 flex items-center justify-between">
+                  <div className="p-3.5 flex items-center justify-between">
                     <div>
                       <p className="text-xs font-bold text-white truncate max-w-[150px]">
                         {b.title || 'Sin título'}
@@ -1152,10 +1101,10 @@ export default function AdminPage() {
                     <div className="flex items-center gap-2">
                       <button
                         onClick={() => handleToggleBanner(b.id)}
-                        className={`px-2 py-1 rounded-lg text-[11px] font-bold ${
+                        className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition ${
                           b.isActive
-                            ? 'bg-emerald-500/20 text-emerald-400'
-                            : 'bg-zinc-800 text-zinc-400'
+                            ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                            : 'bg-white/[0.06] text-zinc-400 border border-white/[0.06]'
                         }`}
                       >
                         {b.isActive ? 'Activo' : 'Pausado'}
@@ -1163,7 +1112,7 @@ export default function AdminPage() {
 
                       <button
                         onClick={() => handleDeleteBanner(b.id)}
-                        className="p-1.5 rounded-lg bg-zinc-800 hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400"
+                        className="p-2 rounded-xl bg-white/[0.06] hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 border border-white/[0.06] hover:border-rose-500/30 transition"
                         title="Eliminar banner"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1188,8 +1137,8 @@ export default function AdminPage() {
               </p>
             </div>
 
-            <form onSubmit={handleSaveMobilePromo} className="p-5 rounded-3xl bg-zinc-900 border border-zinc-800 space-y-4">
-              <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+            <form onSubmit={handleSaveMobilePromo} className="p-5 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm space-y-4">
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
                 <label className="text-xs font-black text-white">Activar Popup Promocional:</label>
                 <input
                   type="checkbox"
@@ -1205,7 +1154,7 @@ export default function AdminPage() {
                   type="text"
                   value={mobilePromo.popupTitle}
                   onChange={(e) => setMobilePromo({ ...mobilePromo, popupTitle: e.target.value })}
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
+                  className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
                   placeholder="Ej. 🔥 ¡Promoción de la Semana!"
                   required
                 />
@@ -1217,7 +1166,7 @@ export default function AdminPage() {
                   value={mobilePromo.popupDescription}
                   onChange={(e) => setMobilePromo({ ...mobilePromo, popupDescription: e.target.value })}
                   rows={3}
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl p-3 text-xs text-white"
+                  className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl p-3 text-xs text-white focus:outline-none focus:border-amber-400"
                   placeholder="Describe los beneficios o descuentos para el comensal..."
                   required
                 />
@@ -1229,7 +1178,7 @@ export default function AdminPage() {
                   type="url"
                   value={mobilePromo.popupImageUrl || ''}
                   onChange={(e) => setMobilePromo({ ...mobilePromo, popupImageUrl: e.target.value })}
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
+                  className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
                   placeholder="https://images.unsplash.com/..."
                 />
               </div>
@@ -1240,7 +1189,7 @@ export default function AdminPage() {
                   type="text"
                   value={mobilePromo.popupButtonText}
                   onChange={(e) => setMobilePromo({ ...mobilePromo, popupButtonText: e.target.value })}
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
+                  className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
                   placeholder="¡Aprovechar Promo!"
                 />
               </div>
@@ -1266,10 +1215,10 @@ export default function AdminPage() {
             </div>
 
             {/* TARJETA DE LICENCIA */}
-            <div className="p-5 rounded-3xl bg-zinc-900 border border-zinc-800 space-y-3">
+            <div className="p-5 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Estado de Licencia</span>
-                <span className="text-xs font-black uppercase px-2.5 py-1 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                <span className="text-xs font-black uppercase px-3 py-1 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                   {currentTenant.licenseStatus === 'active' ? '365 Días Activa' : 'Prueba Gratuita'}
                 </span>
               </div>
@@ -1289,21 +1238,21 @@ export default function AdminPage() {
 
             {/* ESTADÍSTICAS RÁPIDAS */}
             <div className="grid grid-cols-2 gap-4">
-              <div className="p-5 rounded-3xl bg-zinc-900 border border-zinc-800 text-center">
-                <QrCode className="w-8 h-8 text-amber-500 mx-auto mb-2" />
+              <div className="p-5 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm text-center">
+                <QrCode className="w-8 h-8 text-amber-400 mx-auto mb-2" />
                 <p className="text-3xl font-black text-white font-mono">{currentTenant.totalQrScans || 0}</p>
                 <p className="text-xs text-zinc-400 mt-1 font-semibold">Escaneos QR Totales</p>
               </div>
 
-              <div className="p-5 rounded-3xl bg-zinc-900 border border-zinc-800 text-center">
-                <Monitor className="w-8 h-8 text-amber-500 mx-auto mb-2" />
+              <div className="p-5 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm text-center">
+                <Monitor className="w-8 h-8 text-amber-400 mx-auto mb-2" />
                 <p className="text-3xl font-black text-white font-mono">{screens.length} / {currentTenant.maxScreens}</p>
                 <p className="text-xs text-zinc-400 mt-1 font-semibold">Smart TVs Conectadas</p>
               </div>
             </div>
 
             {/* TOP PRODUCTOS MÁS VISTOS */}
-            <div className="p-5 rounded-3xl bg-zinc-900 border border-zinc-800 space-y-3">
+            <div className="p-5 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm space-y-3">
               <h3 className="text-xs font-black text-white uppercase tracking-wider">
                 Platillos más consultados en el menú móvil
               </h3>
@@ -1312,7 +1261,7 @@ export default function AdminPage() {
                   .sort((a, b) => (b.viewsCount || 0) - (a.viewsCount || 0))
                   .slice(0, 5)
                   .map((p, idx) => (
-                    <div key={p.id} className="flex items-center justify-between text-xs py-1.5 border-b border-zinc-800/60 last:border-0">
+                    <div key={p.id} className="flex items-center justify-between text-xs py-1.5 border-b border-white/[0.06] last:border-0">
                       <span className="text-zinc-200 font-medium">
                         {idx + 1}. {p.name}
                       </span>
@@ -1326,32 +1275,173 @@ export default function AdminPage() {
       </main>
 
       {/* ============================================================== */}
-      {/* MODAL CREAR / EDITAR PRODUCTO                                  */}
+      {/* BARRA DE NAVEGACIÓN INFERIOR TIPO APP (ESTILO APPLE)          */}
+      {/* ============================================================== */}
+      <nav className="fixed bottom-0 left-0 right-0 z-40 bg-[#12141a]/95 backdrop-blur-2xl border-t border-white/[0.08] shadow-[0_-10px_30px_rgba(0,0,0,0.6)] px-2 py-2">
+        <div className="max-w-xl mx-auto flex items-center justify-around gap-1">
+          <button
+            type="button"
+            onClick={() => setActiveTab('products')}
+            className={`flex-1 flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl transition-all ${
+              activeTab === 'products'
+                ? 'text-amber-400 font-bold bg-amber-400/[0.12]'
+                : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <div className="relative">
+              <UtensilsCrossed className="w-5 h-5" />
+              {products.length > 0 && (
+                <span className="absolute -top-1 -right-2 text-[9px] font-black px-1.5 py-0.2 rounded-full bg-amber-500 text-zinc-950">
+                  {products.length}
+                </span>
+              )}
+            </div>
+            <span className="text-[10px] mt-1 tracking-tight">Platillos</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('categories')}
+            className={`flex-1 flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl transition-all ${
+              activeTab === 'categories'
+                ? 'text-amber-400 font-bold bg-amber-400/[0.12]'
+                : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <Clock className="w-5 h-5" />
+            <span className="text-[10px] mt-1 tracking-tight">Turnos</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('screens')}
+            className={`flex-1 flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl transition-all ${
+              activeTab === 'screens'
+                ? 'text-amber-400 font-bold bg-amber-400/[0.12]'
+                : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <div className="relative">
+              <Tv className="w-5 h-5" />
+              <span className="absolute -top-1 -right-2 text-[9px] font-black px-1.5 py-0.2 rounded-full bg-zinc-700 text-white">
+                {screens.length}
+              </span>
+            </div>
+            <span className="text-[10px] mt-1 tracking-tight">TVs</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('banners')}
+            className={`flex-1 flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl transition-all ${
+              activeTab === 'banners'
+                ? 'text-amber-400 font-bold bg-amber-400/[0.12]'
+                : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <div className="relative">
+              <ImageIcon className="w-5 h-5" />
+              <span className="absolute -top-1 -right-2 text-[9px] font-black px-1.5 py-0.2 rounded-full bg-zinc-700 text-white">
+                {banners.length}
+              </span>
+            </div>
+            <span className="text-[10px] mt-1 tracking-tight">Banners</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('mobile')}
+            className={`flex-1 flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl transition-all ${
+              activeTab === 'mobile'
+                ? 'text-amber-400 font-bold bg-amber-400/[0.12]'
+                : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <Smartphone className="w-5 h-5" />
+            <span className="text-[10px] mt-1 tracking-tight">Menú QR</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('stats')}
+            className={`flex-1 flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl transition-all ${
+              activeTab === 'stats'
+                ? 'text-amber-400 font-bold bg-amber-400/[0.12]'
+                : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <BarChart3 className="w-5 h-5" />
+            <span className="text-[10px] mt-1 tracking-tight">Métricas</span>
+          </button>
+        </div>
+      </nav>
+
+      {/* ============================================================== */}
+      {/* MODAL DE CONFIRMACIÓN DE ELIMINACIÓN DE PLATILLO               */}
+      {/* ============================================================== */}
+      {productToDelete && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-[#181a24] border border-white/[0.1] rounded-3xl p-6 max-w-sm w-full space-y-4 shadow-2xl text-center">
+            <div className="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto">
+              <Trash2 className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-base font-black text-white">¿Eliminar platillo?</h3>
+              <p className="text-xs text-zinc-400 mt-1">
+                Se eliminará <strong className="text-white">"{productToDelete.name}"</strong> del catálogo y de todas las Smart TVs sincronizadas.
+              </p>
+            </div>
+            <div className="flex gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setProductToDelete(null)}
+                className="flex-1 py-2.5 rounded-2xl bg-white/[0.08] hover:bg-white/[0.14] text-zinc-300 font-bold text-xs transition"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeleteProduct(productToDelete.id, productToDelete.name)}
+                className="flex-1 py-2.5 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white font-black text-xs shadow-lg shadow-rose-500/25 transition"
+              >
+                Sí, Eliminar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* MODAL CREAR / EDITAR PRODUCTO (ESTILO APPLE + PRESETS)         */}
       {/* ============================================================== */}
       {productModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-zinc-900 border border-zinc-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
-              <h3 className="text-base font-black text-white">
-                {editingProduct ? 'Editar Platillo' : 'Nuevo Platillo para el Menú'}
-              </h3>
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-[#181a24] border border-white/[0.1] rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <div>
+                <h3 className="text-base font-black text-white">
+                  {editingProduct ? 'Editar Platillo' : 'Nuevo Platillo para el Menú'}
+                </h3>
+                <p className="text-xs text-zinc-400">Aparecerá en Smart TVs y en el menú móvil QR</p>
+              </div>
               <button
+                type="button"
                 onClick={() => setProductModalOpen(false)}
-                className="p-1 rounded-lg text-zinc-400 hover:text-white"
+                className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-zinc-400 hover:text-white flex items-center justify-center transition"
               >
                 ✕
               </button>
             </div>
 
-            <form onSubmit={handleSaveProduct} className="space-y-3.5">
+            <form onSubmit={handleSaveProduct} className="space-y-4">
               <div>
                 <label className="text-xs font-bold text-zinc-300 block mb-1">Nombre del Platillo:</label>
                 <input
                   type="text"
                   value={prodForm.name}
                   onChange={(e) => setProdForm({ ...prodForm, name: e.target.value })}
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
-                  placeholder="Ej. Tacos al Pastor Especial"
+                  className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
+                  placeholder="Ej. Tacos al Pastor con Queso"
                   required
                 />
               </div>
@@ -1364,32 +1454,32 @@ export default function AdminPage() {
                     step="0.5"
                     value={prodForm.price}
                     onChange={(e) => setProdForm({ ...prodForm, price: e.target.value })}
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white font-mono"
-                    placeholder="28.00"
+                    className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
+                    placeholder="35.00"
                     required
                   />
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-zinc-400 block mb-1">Precio Antes (Opcional):</label>
+                  <label className="text-xs font-bold text-zinc-400 block mb-1">Precio Antes (Opcional tachado):</label>
                   <input
                     type="number"
                     step="0.5"
                     value={prodForm.originalPrice}
                     onChange={(e) => setProdForm({ ...prodForm, originalPrice: e.target.value })}
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white font-mono"
-                    placeholder="35.00"
+                    className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
+                    placeholder="45.00"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-bold text-zinc-300 block mb-1">Categoría:</label>
+                  <label className="text-xs font-bold text-zinc-300 block mb-1">Categoría / Turno:</label>
                   <select
                     value={prodForm.categoryId}
                     onChange={(e) => setProdForm({ ...prodForm, categoryId: e.target.value })}
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
+                    className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-amber-400"
                   >
                     {categories.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -1400,24 +1490,74 @@ export default function AdminPage() {
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-zinc-300 block mb-1">Etiqueta / Badge:</label>
+                  <label className="text-xs font-bold text-zinc-300 block mb-1">Etiqueta Especial (Badge):</label>
                   <input
                     type="text"
                     value={prodForm.badge}
                     onChange={(e) => setProdForm({ ...prodForm, badge: e.target.value })}
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white uppercase"
-                    placeholder="Ej. NUEVO, 2x1, TOP"
+                    className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 text-xs text-white uppercase focus:outline-none focus:border-amber-400"
+                    placeholder="Ej. TOP, NUEVO, 2x1, RECOMENDADO"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="text-xs font-bold text-zinc-300 block mb-1">URL de la Imagen:</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-bold text-zinc-300">URL de la Imagen:</label>
+                  <span className="text-[11px] text-zinc-400">O elige una foto rápida:</span>
+                </div>
+                
+                {/* Presets rápidos de fotos gastronómicas */}
+                <div className="flex gap-1.5 overflow-x-auto pb-2 mb-1 scrollbar-none">
+                  <button
+                    type="button"
+                    onClick={() => setProdForm({ ...prodForm, imageUrl: 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?w=600&auto=format&fit=crop&q=80' })}
+                    className="px-2.5 py-1 rounded-xl bg-white/[0.06] hover:bg-amber-500/20 text-[11px] font-bold text-zinc-300 hover:text-amber-400 border border-white/[0.06] whitespace-nowrap transition"
+                  >
+                    🌮 Tacos
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProdForm({ ...prodForm, imageUrl: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=600&auto=format&fit=crop&q=80' })}
+                    className="px-2.5 py-1 rounded-xl bg-white/[0.06] hover:bg-amber-500/20 text-[11px] font-bold text-zinc-300 hover:text-amber-400 border border-white/[0.06] whitespace-nowrap transition"
+                  >
+                    🍔 Hamburguesa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProdForm({ ...prodForm, imageUrl: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=600&auto=format&fit=crop&q=80' })}
+                    className="px-2.5 py-1 rounded-xl bg-white/[0.06] hover:bg-amber-500/20 text-[11px] font-bold text-zinc-300 hover:text-amber-400 border border-white/[0.06] whitespace-nowrap transition"
+                  >
+                    🍕 Pizza
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProdForm({ ...prodForm, imageUrl: 'https://images.unsplash.com/photo-1551024709-8f23befc6f87?w=600&auto=format&fit=crop&q=80' })}
+                    className="px-2.5 py-1 rounded-xl bg-white/[0.06] hover:bg-amber-500/20 text-[11px] font-bold text-zinc-300 hover:text-amber-400 border border-white/[0.06] whitespace-nowrap transition"
+                  >
+                    🍹 Bebida
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProdForm({ ...prodForm, imageUrl: 'https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600&auto=format&fit=crop&q=80' })}
+                    className="px-2.5 py-1 rounded-xl bg-white/[0.06] hover:bg-amber-500/20 text-[11px] font-bold text-zinc-300 hover:text-amber-400 border border-white/[0.06] whitespace-nowrap transition"
+                  >
+                    🍰 Postre
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProdForm({ ...prodForm, imageUrl: 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=600&auto=format&fit=crop&q=80' })}
+                    className="px-2.5 py-1 rounded-xl bg-white/[0.06] hover:bg-amber-500/20 text-[11px] font-bold text-zinc-300 hover:text-amber-400 border border-white/[0.06] whitespace-nowrap transition"
+                  >
+                    ☕ Café
+                  </button>
+                </div>
+
                 <input
                   type="url"
                   value={prodForm.imageUrl}
                   onChange={(e) => setProdForm({ ...prodForm, imageUrl: e.target.value })}
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
+                  className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
                   placeholder="https://..."
                   required
                 />
@@ -1429,54 +1569,54 @@ export default function AdminPage() {
                   value={prodForm.description}
                   onChange={(e) => setProdForm({ ...prodForm, description: e.target.value })}
                   rows={2}
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl p-3 text-xs text-white"
-                  placeholder="Describe los ingredientes o presentación..."
+                  className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl p-3 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
+                  placeholder="Describe los ingredientes, presentación o acompañamientos..."
                 />
               </div>
 
-              <div className="space-y-2 pt-2 border-t border-zinc-800">
-                <label className="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
+              <div className="space-y-2 pt-2 border-t border-white/[0.08]">
+                <label className="flex items-center gap-2.5 text-xs text-zinc-200 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={prodForm.isAvailable}
                     onChange={(e) => setProdForm({ ...prodForm, isAvailable: e.target.checked })}
-                    className="rounded accent-amber-500"
+                    className="w-4 h-4 rounded accent-amber-500"
                   />
                   Disponible actualmente en mostrador
                 </label>
 
-                <label className="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
+                <label className="flex items-center gap-2.5 text-xs text-zinc-200 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={prodForm.isFeatured}
                     onChange={(e) => setProdForm({ ...prodForm, isFeatured: e.target.checked })}
-                    className="rounded accent-amber-500"
+                    className="w-4 h-4 rounded accent-amber-500"
                   />
                   Destacado en Smart TV
                 </label>
 
-                <label className="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
+                <label className="flex items-center gap-2.5 text-xs text-zinc-200 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={prodForm.isMonthlyPromo}
                     onChange={(e) => setProdForm({ ...prodForm, isMonthlyPromo: e.target.checked })}
-                    className="rounded accent-amber-500"
+                    className="w-4 h-4 rounded accent-amber-500"
                   />
                   Promoción del mes en Menú QR
                 </label>
               </div>
 
-              <div className="flex gap-2 pt-3">
+              <div className="flex gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={() => setProductModalOpen(false)}
-                  className="flex-1 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-bold transition"
+                  className="flex-1 py-3 rounded-2xl bg-white/[0.08] hover:bg-white/[0.14] text-zinc-300 text-xs font-bold transition"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black shadow-lg transition"
+                  className="flex-1 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black shadow-lg shadow-amber-500/20 transition"
                 >
                   {editingProduct ? 'Guardar Cambios' : 'Crear Platillo'}
                 </button>
@@ -1487,51 +1627,55 @@ export default function AdminPage() {
       )}
 
       {/* ============================================================== */}
-      {/* MODAL CREAR / EDITAR CATEGORÍA                                 */}
+      {/* MODAL CREAR / EDITAR CATEGORÍA (ESTILO APPLE)                  */}
       {/* ============================================================== */}
       {categoryModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-zinc-900 border border-zinc-800 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
-              <h3 className="text-base font-black text-white">
-                {editingCategory ? 'Editar Turno / Categoría' : 'Nueva Categoría'}
-              </h3>
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-[#181a24] border border-white/[0.1] rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <div>
+                <h3 className="text-base font-black text-white">
+                  {editingCategory ? 'Editar Turno / Categoría' : 'Nueva Categoría'}
+                </h3>
+                <p className="text-xs text-zinc-400">Organiza platillos y turnos horarios</p>
+              </div>
               <button
+                type="button"
                 onClick={() => setCategoryModalOpen(false)}
-                className="p-1 rounded-lg text-zinc-400 hover:text-white"
+                className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-zinc-400 hover:text-white flex items-center justify-center transition"
               >
                 ✕
               </button>
             </div>
 
-            <form onSubmit={handleSaveCategory} className="space-y-3.5">
+            <form onSubmit={handleSaveCategory} className="space-y-4">
               <div>
                 <label className="text-xs font-bold text-zinc-300 block mb-1">Nombre de la Categoría:</label>
                 <input
                   type="text"
                   value={catForm.name}
                   onChange={(e) => setCatForm({ ...catForm, name: e.target.value })}
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
+                  className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-amber-400"
                   placeholder="Ej. Desayunos / Bebidas / Tacos"
                   required
                 />
               </div>
 
-              <div className="p-3 bg-zinc-950/80 rounded-2xl border border-zinc-800 space-y-2">
+              <div className="p-3.5 bg-[#12141c] rounded-2xl border border-white/[0.08] space-y-2">
                 <p className="text-xs font-black text-amber-400 flex items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5" /> Dayparting (Horario de visualización)
                 </p>
-                <p className="text-[11px] text-zinc-400">
+                <p className="text-[11px] text-zinc-400 leading-relaxed">
                   Deja vacío si esta categoría debe estar visible todo el día en la TV.
                 </p>
-                <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
                   <div>
                     <label className="text-[10px] font-bold text-zinc-400 block mb-1">Hora Inicio (ej. 08:00):</label>
                     <input
                       type="time"
                       value={catForm.timeStart}
                       onChange={(e) => setCatForm({ ...catForm, timeStart: e.target.value })}
-                      className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-white"
+                      className="w-full bg-[#181a24] border border-white/[0.08] rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-400"
                     />
                   </div>
                   <div>
@@ -1540,23 +1684,23 @@ export default function AdminPage() {
                       type="time"
                       value={catForm.timeEnd}
                       onChange={(e) => setCatForm({ ...catForm, timeEnd: e.target.value })}
-                      className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-white"
+                      className="w-full bg-[#181a24] border border-white/[0.08] rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-400"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="flex gap-2 pt-2">
+              <div className="flex gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={() => setCategoryModalOpen(false)}
-                  className="flex-1 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-bold transition"
+                  className="flex-1 py-2.5 rounded-2xl bg-white/[0.08] hover:bg-white/[0.14] text-zinc-300 text-xs font-bold transition"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black shadow-lg transition"
+                  className="flex-1 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black shadow-lg shadow-amber-500/20 transition"
                 >
                   {editingCategory ? 'Guardar Cambios' : 'Crear Categoría'}
                 </button>
