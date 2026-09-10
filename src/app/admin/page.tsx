@@ -39,6 +39,189 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 
+// Convierte cualquier formato de URL de YouTube al formato embed requerido por iframes
+function toYouTubeEmbed(url: string): string {
+  if (!url) return url;
+  try {
+    const u = new URL(url);
+    // Ya es embed → devolver tal cual
+    if (u.pathname.startsWith('/embed/')) return url;
+    // youtu.be/VIDEO_ID
+    if (u.hostname === 'youtu.be') {
+      const id = u.pathname.slice(1).split('?')[0];
+      return `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&controls=0&loop=1&playlist=${id}`;
+    }
+    // youtube.com/watch?v=VIDEO_ID
+    const watchId = u.searchParams.get('v');
+    if (watchId) {
+      return `https://www.youtube.com/embed/${watchId}?autoplay=1&mute=1&controls=0&loop=1&playlist=${watchId}`;
+    }
+    // youtube.com/shorts/VIDEO_ID
+    const shortsMatch = u.pathname.match(/\/shorts\/([^/?]+)/);
+    if (shortsMatch) {
+      const id = shortsMatch[1];
+      return `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&controls=0&loop=1&playlist=${id}`;
+    }
+  } catch {
+    // URL inválida → devolver tal cual
+  }
+  return url;
+}
+
+// Componente auxiliar: input de URL con botón "Guardar" explícito
+// Evita que loadData() resetee el campo mientras el usuario escribe.
+// Convierte automáticamente URLs de YouTube al formato embed.
+function ScreenUrlInput({
+  value,
+  onSave,
+  placeholder,
+  disabled,
+}: {
+  value: string;
+  onSave: (v: string) => void;
+  placeholder?: string;
+  disabled?: boolean;
+}) {
+  const [local, setLocal] = React.useState(value);
+  const [dirty, setDirty] = React.useState(false);
+
+  React.useEffect(() => {
+    setLocal(value);
+    setDirty(false);
+  }, [value]);
+
+  // Detecta si es URL de YouTube que necesita conversión
+  const needsConversion =
+    dirty &&
+    local.includes('youtube.com') &&
+    !local.includes('/embed/');
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex gap-2 items-center">
+        <input
+          type="text"
+          value={local}
+          onChange={(e) => {
+            setLocal(e.target.value);
+            setDirty(true);
+          }}
+          disabled={disabled}
+          className={`flex-1 bg-zinc-950 border rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none transition ${
+            disabled
+              ? 'border-zinc-800/50 opacity-40 cursor-not-allowed'
+              : dirty
+              ? 'border-amber-500/60 focus:border-amber-400'
+              : 'border-zinc-800 focus:border-amber-400'
+          }`}
+          placeholder={disabled ? 'Activa el módulo Premium para editar' : placeholder}
+        />
+        {!disabled && dirty && (
+          <button
+            type="button"
+            onClick={() => {
+              onSave(toYouTubeEmbed(local));
+              setDirty(false);
+            }}
+            className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black transition flex-shrink-0"
+          >
+            Guardar
+          </button>
+        )}
+      </div>
+      {needsConversion && (
+        <p className="text-[11px] text-amber-400 flex items-center gap-1">
+          ⚡ Link de YouTube detectado — se convertirá al formato embed automáticamente al guardar.
+        </p>
+      )}
+    </div>
+  );
+}
+
+// Textarea de marquesina con estado local y botón Guardar explícito
+function TickerTextArea({
+  value,
+  onSave,
+}: {
+  value: string;
+  onSave: (v: string) => void;
+}) {
+  const [local, setLocal] = React.useState(value);
+  const [dirty, setDirty] = React.useState(false);
+
+  React.useEffect(() => {
+    setLocal(value);
+    setDirty(false);
+  }, [value]);
+
+  return (
+    <div className="space-y-1.5">
+      <textarea
+        value={local}
+        onChange={(e) => {
+          setLocal(e.target.value);
+          setDirty(true);
+        }}
+        rows={2}
+        className={`w-full bg-zinc-950 border rounded-xl p-3 text-xs text-white placeholder-zinc-500 focus:outline-none transition ${
+          dirty ? 'border-amber-500/60 focus:border-amber-400' : 'border-zinc-800 focus:border-amber-400'
+        }`}
+        placeholder="Ej. ¡Bienvenidos! Wi-Fi: MiRed / Clave: 1234 • Aceptamos tarjetas"
+      />
+      {dirty && (
+        <button
+          type="button"
+          onClick={() => {
+            onSave(local);
+            setDirty(false);
+          }}
+          className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black transition"
+        >
+          Guardar Marquesina
+        </button>
+      )}
+    </div>
+  );
+}
+
+// Input numérico de segundos con estado local — guarda al salir del campo o al presionar Enter
+function IntervalInput({
+  value,
+  onSave,
+}: {
+  value: number;
+  onSave: (v: number) => void;
+}) {
+  const [local, setLocal] = React.useState(String(value));
+
+  React.useEffect(() => {
+    setLocal(String(value));
+  }, [value]);
+
+  const commit = () => {
+    const parsed = parseInt(local);
+    if (!isNaN(parsed) && parsed >= 3 && parsed <= 60) {
+      onSave(parsed);
+    } else {
+      // Valor inválido → restaurar el actual
+      setLocal(String(value));
+    }
+  };
+
+  return (
+    <input
+      type="number"
+      min="3"
+      max="60"
+      value={local}
+      onChange={(e) => setLocal(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === 'Enter' && commit()}
+      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
+    />
+  );
+}
+
 export default function AdminPage() {
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [activeTenantId, setActiveTenantId] = useState<string>('');
@@ -278,6 +461,7 @@ export default function AdminPage() {
     if (!currentScreen) return;
     const updated = { ...currentScreen, ...fields };
     Store.updateScreen(updated);
+    loadData(); // Refrescar estado local (BroadcastChannel no notifica al emisor)
     triggerFeedback('Configuración de TV sincronizada');
   };
 
@@ -288,6 +472,7 @@ export default function AdminPage() {
       return;
     }
     Store.updateDisplayMode(currentScreen.id, mode);
+    loadData(); // Refrescar estado local (BroadcastChannel no notifica al emisor)
     triggerFeedback(`Plantilla cambiada a ${mode.toUpperCase()}`);
   };
 
@@ -804,15 +989,9 @@ export default function AdminPage() {
 
                 <div>
                   <label className="text-xs font-bold text-zinc-400 block mb-1">Rotación (segundos):</label>
-                  <input
-                    type="number"
-                    min="3"
-                    max="60"
+                  <IntervalInput
                     value={currentScreen.carouselIntervalSeconds}
-                    onChange={(e) =>
-                      handleUpdateCurrentScreen({ carouselIntervalSeconds: parseInt(e.target.value) || 8 })
-                    }
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
+                    onSave={(v) => handleUpdateCurrentScreen({ carouselIntervalSeconds: v })}
                   />
                 </div>
               </div>
@@ -831,12 +1010,9 @@ export default function AdminPage() {
                     Mostrar en TV
                   </label>
                 </div>
-                <textarea
+                <TickerTextArea
                   value={currentScreen.tickerText}
-                  onChange={(e) => handleUpdateCurrentScreen({ tickerText: e.target.value })}
-                  rows={2}
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl p-3 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
-                  placeholder="Ej. ¡Bienvenidos! Wi-Fi: MiRed / Clave: 1234 • Aceptamos tarjetas"
+                  onSave={(v) => handleUpdateCurrentScreen({ tickerText: v })}
                 />
               </div>
 
@@ -855,37 +1031,38 @@ export default function AdminPage() {
               </div>
 
               {/* MULTIMEDIA AVANZADA (CADENA Y REPRODUCTOR) */}
-              {currentTenant.isPremiumEnabled && (
-                <div className="space-y-3 pt-3 border-t border-zinc-800">
-                  <h4 className="text-xs font-black text-amber-400 uppercase tracking-wider">
-                    Configuración Multimedia Premium
-                  </h4>
-                  <div>
-                    <label className="text-[11px] text-zinc-400 block mb-1">
-                      URL de Video en Bucle (para CADENA):
-                    </label>
-                    <input
-                      type="text"
-                      value={currentScreen.loopVideoUrl || ''}
-                      onChange={(e) => handleUpdateCurrentScreen({ loopVideoUrl: e.target.value })}
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
-                      placeholder="https://.../video.mp4"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] text-zinc-400 block mb-1">
-                      URL Transmisión YouTube / Web (para REPRODUCTOR):
-                    </label>
-                    <input
-                      type="text"
-                      value={currentScreen.liveVideoUrl || ''}
-                      onChange={(e) => handleUpdateCurrentScreen({ liveVideoUrl: e.target.value })}
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
-                      placeholder="https://www.youtube.com/embed/..."
-                    />
-                  </div>
+              <div className="space-y-3 pt-3 border-t border-zinc-800">
+                <h4 className="text-xs font-black text-amber-400 uppercase tracking-wider flex items-center gap-2">
+                  Configuración Multimedia
+                  {!currentTenant.isPremiumEnabled && (
+                    <span className="text-[10px] font-bold text-zinc-500 bg-zinc-800 px-2 py-0.5 rounded-lg normal-case tracking-normal">
+                      Requiere Premium para activar
+                    </span>
+                  )}
+                </h4>
+                <div>
+                  <label className="text-[11px] text-zinc-400 block mb-1">
+                    URL de Video en Bucle (para CADENA):
+                  </label>
+                  <ScreenUrlInput
+                    value={currentScreen.loopVideoUrl || ''}
+                    onSave={(v) => handleUpdateCurrentScreen({ loopVideoUrl: v })}
+                    placeholder="https://.../video.mp4"
+                    disabled={!currentTenant.isPremiumEnabled}
+                  />
                 </div>
-              )}
+                <div>
+                  <label className="text-[11px] text-zinc-400 block mb-1">
+                    URL Transmisión YouTube / Web (para REPRODUCTOR):
+                  </label>
+                  <ScreenUrlInput
+                    value={currentScreen.liveVideoUrl || ''}
+                    onSave={(v) => handleUpdateCurrentScreen({ liveVideoUrl: v })}
+                    placeholder="https://www.youtube.com/embed/..."
+                    disabled={!currentTenant.isPremiumEnabled}
+                  />
+                </div>
+              </div>
             </div>
           </div>
         )}

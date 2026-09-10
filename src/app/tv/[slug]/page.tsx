@@ -17,6 +17,29 @@ interface PageProps {
   params: Promise<{ slug: string }>;
 }
 
+// Convierte cualquier formato de URL de YouTube al formato embed requerido por iframes
+function toYouTubeEmbed(url: string): string {
+  if (!url) return url;
+  try {
+    const u = new URL(url);
+    if (u.pathname.startsWith('/embed/')) return url;
+    if (u.hostname === 'youtu.be') {
+      const id = u.pathname.slice(1).split('?')[0];
+      return `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&controls=0&loop=1&playlist=${id}`;
+    }
+    const watchId = u.searchParams.get('v');
+    if (watchId) {
+      return `https://www.youtube.com/embed/${watchId}?autoplay=1&mute=1&controls=0&loop=1&playlist=${watchId}`;
+    }
+    const shortsMatch = u.pathname.match(/\/shorts\/([^/?]+)/);
+    if (shortsMatch) {
+      const id = shortsMatch[1];
+      return `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&controls=0&loop=1&playlist=${id}`;
+    }
+  } catch { /* URL inválida */ }
+  return url;
+}
+
 export default function TvPage({ params }: PageProps) {
   const resolvedParams = use(params);
   const slug = resolvedParams.slug;
@@ -496,7 +519,7 @@ export default function TvPage({ params }: PageProps) {
             >
               {screen.liveVideoUrl ? (
                 <iframe
-                  src={screen.liveVideoUrl}
+                  src={toYouTubeEmbed(screen.liveVideoUrl)}
                   title="Reproductor en Vivo"
                   className="w-full h-full border-0 pointer-events-none"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
