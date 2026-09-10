@@ -22,22 +22,26 @@ function toYouTubeEmbed(url: string): string {
   if (!url) return url;
   try {
     const u = new URL(url);
-    if (u.pathname.startsWith('/embed/')) return url;
+    let videoId = '';
     if (u.hostname === 'youtu.be') {
-      const id = u.pathname.slice(1).split('?')[0];
-      return `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&controls=0&loop=1&playlist=${id}`;
+      videoId = u.pathname.slice(1).split('?')[0];
+    } else if (u.pathname.startsWith('/embed/')) {
+      videoId = u.pathname.split('/embed/')[1]?.split('?')[0] || '';
+    } else if (u.searchParams.get('v')) {
+      videoId = u.searchParams.get('v') || '';
+    } else if (u.pathname.includes('/shorts/')) {
+      videoId = u.pathname.split('/shorts/')[1]?.split('?')[0] || '';
     }
-    const watchId = u.searchParams.get('v');
-    if (watchId) {
-      return `https://www.youtube.com/embed/${watchId}?autoplay=1&mute=1&controls=0&loop=1&playlist=${watchId}`;
-    }
-    const shortsMatch = u.pathname.match(/\/shorts\/([^/?]+)/);
-    if (shortsMatch) {
-      const id = shortsMatch[1];
-      return `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&controls=0&loop=1&playlist=${id}`;
+    if (videoId) {
+      return `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&controls=0&loop=1&playlist=${videoId}&playsinline=1&rel=0`;
     }
   } catch { /* URL inválida */ }
   return url;
+}
+
+function isYouTubeUrl(url?: string): boolean {
+  if (!url) return false;
+  return url.includes('youtube.com') || url.includes('youtu.be');
 }
 
 export default function TvPage({ params }: PageProps) {
@@ -449,20 +453,29 @@ export default function TvPage({ params }: PageProps) {
             {/* Lado Video en Bucle */}
             <div className={`${isPortrait ? 'h-1/2 w-full' : 'w-1/2 h-full'} rounded-3xl overflow-hidden relative bg-black shadow-2xl border border-zinc-800`}>
               {screen.loopVideoUrl ? (
-                <video
-                  src={screen.loopVideoUrl}
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
-                  className="w-full h-full object-cover"
-                />
+                isYouTubeUrl(screen.loopVideoUrl) ? (
+                  <iframe
+                    src={toYouTubeEmbed(screen.loopVideoUrl)}
+                    title="Video Especialidad en Bucle"
+                    className="w-full h-full border-0 pointer-events-none"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  />
+                ) : (
+                  <video
+                    src={screen.loopVideoUrl}
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    className="w-full h-full object-cover"
+                  />
+                )
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-zinc-500">
                   <p>Configura la URL del video en bucle en el panel</p>
                 </div>
               )}
-              <div className="absolute top-4 left-4 bg-zinc-950/70 backdrop-blur-md px-3 py-1.5 rounded-xl border border-zinc-800 flex items-center gap-2 text-xs font-bold text-amber-400">
+              <div className="absolute top-4 left-4 bg-zinc-950/70 backdrop-blur-md px-3 py-1.5 rounded-xl border border-zinc-800 flex items-center gap-2 text-xs font-bold text-amber-400 pointer-events-none">
                 <VolumeX className="w-4 h-4" /> Especialidad del Día
               </div>
             </div>

@@ -257,7 +257,7 @@ export default function AdminPage() {
     isMonthlyPromo: false,
   });
 
-  // Modal de Categoría
+  // Modal de Categoría (crear/editar)
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [catForm, setCatForm] = useState({
@@ -266,6 +266,12 @@ export default function AdminPage() {
     timeEnd: '',
     isActive: true,
   });
+  // Confirmación de eliminación de categoría
+  const [categoryToDelete, setCategoryToDelete] = useState<{ id: string; name: string } | null>(null);
+  // Modal de Turno (solo horario para categoría existente)
+  const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
+  const [schedulingCategory, setSchedulingCategory] = useState<Category | null>(null);
+  const [scheduleForm, setScheduleForm] = useState({ timeStart: '', timeEnd: '', allDay: false });
 
   // Estado para nuevo banner
   const [bannerTitle, setBannerTitle] = useState('');
@@ -458,11 +464,40 @@ export default function AdminPage() {
   };
 
   const handleDeleteCategory = (categoryId: string, name: string) => {
-    if (confirm(`¿Eliminar categoría "${name}"?`)) {
-      Store.deleteCategory(categoryId);
-      loadData();
-      triggerFeedback('Categoría eliminada');
-    }
+    setCategoryToDelete({ id: categoryId, name });
+  };
+
+  const confirmDeleteCategory = () => {
+    if (!categoryToDelete) return;
+    Store.deleteCategory(categoryToDelete.id);
+    loadData();
+    triggerFeedback('Categoría eliminada');
+    setCategoryToDelete(null);
+  };
+
+  // Manejador de Turno (solo programar horario en categoría existente)
+  const handleOpenScheduleModal = (category: Category) => {
+    setSchedulingCategory(category);
+    const allDay = !category.timeStart && !category.timeEnd;
+    setScheduleForm({
+      timeStart: category.timeStart || '',
+      timeEnd: category.timeEnd || '',
+      allDay,
+    });
+    setScheduleModalOpen(true);
+  };
+
+  const handleSaveSchedule = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!schedulingCategory) return;
+    Store.updateCategory({
+      ...schedulingCategory,
+      timeStart: scheduleForm.allDay ? undefined : scheduleForm.timeStart || undefined,
+      timeEnd: scheduleForm.allDay ? undefined : scheduleForm.timeEnd || undefined,
+    });
+    loadData();
+    triggerFeedback('Horario de turno actualizado');
+    setScheduleModalOpen(false);
   };
 
   // Manejadores de TV
@@ -598,18 +633,82 @@ export default function AdminPage() {
         {/* PESTAÑA 1: PRODUCTOS / PLATILLOS                               */}
         {/* ============================================================== */}
         {activeTab === 'products' && (
-          <div className="space-y-4">
+          <div className="space-y-5">
+            {/* HEADER */}
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-lg font-black text-white">Catálogo de Productos</h2>
-                <p className="text-xs text-zinc-400">Edita precios, etiquetas o pausa platillos al instante</p>
+                <h2 className="text-lg font-black text-white">Platillos & Categorías</h2>
+                <p className="text-xs text-zinc-400">Gestiona tu menú y organiza por categorías</p>
               </div>
               <button
                 onClick={() => handleOpenProductModal()}
                 className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black shadow-lg transition"
               >
-                <Plus className="w-4 h-4" /> Nuevo Producto
+                <Plus className="w-4 h-4" /> Nuevo Platillo
               </button>
+            </div>
+
+            {/* SECCIÓN: CATEGORÍAS */}
+            <div className="p-4 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Tag className="w-4 h-4 text-amber-400" />
+                  <h3 className="text-sm font-black text-white">Categorías</h3>
+                  <span className="text-[11px] text-zinc-400 bg-white/[0.06] px-2 py-0.5 rounded-lg border border-white/[0.06]">
+                    {categories.length} categorías
+                  </span>
+                </div>
+                <button
+                  onClick={() => handleOpenCategoryModal()}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/[0.08] hover:bg-amber-500/20 text-zinc-300 hover:text-amber-400 text-[11px] font-bold border border-white/[0.06] hover:border-amber-500/30 transition"
+                >
+                  <Plus className="w-3 h-3" /> Nueva Categoría
+                </button>
+              </div>
+
+              {categories.length === 0 ? (
+                <div className="text-center py-4">
+                  <p className="text-xs text-zinc-500">Sin categorías. Crea una para organizar tu menú.</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {categories.map((cat) => {
+                    const count = products.filter((p) => p.categoryId === cat.id).length;
+                    return (
+                      <div
+                        key={cat.id}
+                        className="flex items-center justify-between p-2.5 rounded-2xl bg-[#12141c] border border-white/[0.06] hover:border-white/[0.12] transition"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-7 h-7 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center flex-shrink-0">
+                            <Tag className="w-3.5 h-3.5 text-amber-400" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-white">{cat.name}</p>
+                            <p className="text-[11px] text-zinc-500">{count} platillos</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 flex-shrink-0">
+                          <button
+                            onClick={() => handleOpenCategoryModal(cat)}
+                            className="p-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-400 hover:text-white border border-white/[0.06] transition"
+                            title="Editar categoría"
+                          >
+                            <Edit2 className="w-3 h-3" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteCategory(cat.id, cat.name)}
+                            className="p-1.5 rounded-xl bg-white/[0.06] hover:bg-rose-500/20 text-zinc-500 hover:text-rose-400 border border-white/[0.06] hover:border-rose-500/30 transition"
+                            title="Eliminar categoría"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* BUSCADOR Y FILTRO DE CATEGORÍAS */}
@@ -625,7 +724,7 @@ export default function AdminPage() {
                 />
               </div>
 
-              {/* Categorías pill */}
+              {/* Categorías pill-filter */}
               <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
                 <button
                   onClick={() => setSelectedCatFilter('all')}
@@ -696,7 +795,6 @@ export default function AdminPage() {
 
                   {/* ACCIONES DEL PRODUCTO */}
                   <div className="flex items-center gap-2 flex-shrink-0">
-                    {/* Switch Disponible / Agotado */}
                     <button
                       onClick={() => handleToggleAvailable(product.id)}
                       className={`px-3 py-1.5 rounded-2xl text-xs font-black flex items-center gap-1.5 transition ${
@@ -717,7 +815,6 @@ export default function AdminPage() {
                       )}
                     </button>
 
-                    {/* Botón Editar */}
                     <button
                       onClick={() => handleOpenProductModal(product)}
                       className="p-2.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 hover:text-white border border-white/[0.06] transition"
@@ -726,7 +823,6 @@ export default function AdminPage() {
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
 
-                    {/* Botón Eliminar */}
                     <button
                       onClick={() => setProductToDelete({ id: product.id, name: product.name })}
                       className="p-2.5 rounded-2xl bg-white/[0.06] hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 border border-white/[0.06] hover:border-rose-500/30 transition"
@@ -752,66 +848,73 @@ export default function AdminPage() {
         {/* ============================================================== */}
         {activeTab === 'categories' && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-lg font-black text-white">Turnos y Categorías (Dayparting)</h2>
-                <p className="text-xs text-zinc-400">Programa horarios para desayunos, comidas o cenas automáticamente</p>
-              </div>
-              <button
-                onClick={() => handleOpenCategoryModal()}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black shadow-lg transition"
-              >
-                <Plus className="w-4 h-4" /> Nueva Categoría
-              </button>
+            <div>
+              <h2 className="text-lg font-black text-white">Turnos (Dayparting)</h2>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Programa en qué horario se muestra cada categoría en tus Smart TVs.
+                <br />
+                Para crear o eliminar categorías ve a la pestaña <strong className="text-amber-400">Platillos</strong>.
+              </p>
             </div>
 
-            <div className="space-y-3">
-              {categories.map((category) => {
-                const count = products.filter((p) => p.categoryId === category.id).length;
-                return (
-                  <div
-                    key={category.id}
-                    className="p-4 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm flex items-center justify-between"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-sm font-black text-white">{category.name}</h3>
-                        <span className="text-[11px] text-zinc-300 bg-white/[0.08] px-2.5 py-0.5 rounded-lg border border-white/[0.06]">
-                          {count} platillos
-                        </span>
-                      </div>
-                      {category.timeStart && category.timeEnd ? (
-                        <div className="flex items-center gap-1.5 text-xs text-amber-400 font-medium">
-                          <Clock className="w-3.5 h-3.5" />
-                          <span>Turno programado: {category.timeStart} a {category.timeEnd}</span>
+            {categories.length === 0 ? (
+              <div className="text-center py-16 bg-[#181a24] rounded-3xl border border-white/[0.08]">
+                <Clock className="w-8 h-8 text-zinc-600 mx-auto mb-3" />
+                <p className="text-sm font-bold text-zinc-400">Sin categorías disponibles</p>
+                <p className="text-xs text-zinc-500 mt-1">Crea categorías en la pestaña Platillos primero.</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {categories.map((category) => {
+                  const count = products.filter((p) => p.categoryId === category.id).length;
+                  const hasSchedule = category.timeStart && category.timeEnd;
+                  return (
+                    <div
+                      key={category.id}
+                      className="p-4 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-sm font-black text-white">{category.name}</h3>
+                            <span className="text-[11px] text-zinc-300 bg-white/[0.08] px-2.5 py-0.5 rounded-lg border border-white/[0.06]">
+                              {count} platillos
+                            </span>
+                          </div>
+                          {hasSchedule ? (
+                            <div className="flex items-center gap-1.5 text-xs text-amber-400 font-bold">
+                              <Clock className="w-3.5 h-3.5" />
+                              <span>{category.timeStart} — {category.timeEnd}</span>
+                              <span className="text-[10px] font-medium text-amber-400/70 ml-1">programado</span>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1.5 text-xs text-emerald-400 font-medium">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Visible todo el día</span>
+                            </div>
+                          )}
                         </div>
-                      ) : (
-                        <div className="flex items-center gap-1.5 text-xs text-zinc-400">
-                          <Clock className="w-3.5 h-3.5" />
-                          <span>Disponible todo el día</span>
-                        </div>
-                      )}
-                    </div>
 
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => handleOpenCategoryModal(category)}
-                        className="p-2.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 hover:text-white border border-white/[0.06] transition"
-                        title="Editar categoría"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => handleDeleteCategory(category.id, category.name)}
-                        className="p-2.5 rounded-2xl bg-white/[0.06] hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 border border-white/[0.06] hover:border-rose-500/30 transition"
-                        title="Eliminar categoría"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                        <button
+                          onClick={() => handleOpenScheduleModal(category)}
+                          className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-white/[0.08] hover:bg-amber-500/20 text-zinc-300 hover:text-amber-400 text-xs font-bold border border-white/[0.08] hover:border-amber-500/30 transition flex-shrink-0"
+                        >
+                          <Clock className="w-3.5 h-3.5" />
+                          {hasSchedule ? 'Editar turno' : 'Programar'}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Nota informativa sobre dayparting */}
+            <div className="p-3.5 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-start gap-2.5">
+              <Sparkles className="w-4 h-4 text-blue-400 flex-shrink-0 mt-0.5" />
+              <p className="text-[11px] text-blue-300 leading-relaxed">
+                <strong>Dayparting:</strong> Las categorías con horario solo se muestran en tu Smart TV durante ese rango. Categorías sin horario están visibles todo el día.
+              </p>
             </div>
           </div>
         )}
@@ -820,33 +923,124 @@ export default function AdminPage() {
         {/* PESTAÑA 3: CONTROL DE SMART TVS (PANTALLAS)                    */}
         {/* ============================================================== */}
         {activeTab === 'screens' && currentScreen && (
-          <div className="space-y-6">
-            {/* SELECTOR DE PANTALLA ACTIVA */}
-            {screens.length > 1 && (
-              <div className="p-4 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm space-y-2.5">
-                <label className="text-xs font-bold text-zinc-400 uppercase tracking-wider">
-                  Selecciona la Pantalla a Configurar:
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {screens.map((sc) => (
+          <div className="space-y-5">
+            <div>
+              <h2 className="text-lg font-black text-white">Gestión de Smart TVs</h2>
+              <p className="text-xs text-zinc-400">Tu plan incluye hasta 3 pantallas. Selecciona una para configurarla.</p>
+            </div>
+
+            {/* GRID DE 4 SLOTS (3 pantallas + 1 tarjeta promo) */}
+            <div className="grid grid-cols-2 gap-3">
+              {/* SLOTS 1-3: Pantallas reales o por habilitar */}
+              {[0, 1, 2].map((slotIndex) => {
+                const sc = screens[slotIndex];
+                const slotNames = ['Mostrador', 'Terraza / Bar', 'Comedor / Entrada'];
+                if (sc) {
+                  // Pantalla existente
+                  const isSelected = sc.id === currentScreen.id;
+                  return (
                     <button
                       key={sc.id}
                       onClick={() => setSelectedScreenId(sc.id)}
-                      className={`p-3.5 rounded-2xl text-left border transition ${
-                        sc.id === currentScreen.id
-                          ? 'bg-amber-500/15 border-amber-500/40 text-amber-400 font-black shadow-sm'
-                          : 'bg-[#12141c] border-white/[0.06] text-zinc-300 hover:border-white/[0.14] font-medium'
+                      className={`p-3.5 rounded-3xl text-left border transition ${
+                        isSelected
+                          ? 'bg-amber-500/15 border-amber-500/40 shadow-md'
+                          : 'bg-[#181a24] border-white/[0.08] hover:border-white/[0.18]'
                       }`}
                     >
-                      <p className="text-xs">{sc.screenName}</p>
-                      <p className="text-[10px] text-zinc-400 font-mono mt-0.5">PIN: {sc.pairingCode}</p>
+                      <div className="flex items-center gap-2 mb-2">
+                        <div className={`w-6 h-6 rounded-lg flex items-center justify-center ${isSelected ? 'bg-amber-500/30' : 'bg-white/[0.08]'}`}>
+                          <Tv className={`w-3.5 h-3.5 ${isSelected ? 'text-amber-400' : 'text-zinc-400'}`} />
+                        </div>
+                        <span className={`text-[10px] font-black uppercase tracking-wider ${isSelected ? 'text-amber-400' : 'text-zinc-400'}`}>
+                          TV {slotIndex + 1}
+                        </span>
+                        {isSelected && <span className="ml-auto text-[9px] font-black text-amber-400 bg-amber-500/20 px-1.5 py-0.5 rounded-md">ACTIVA</span>}
+                      </div>
+                      <p className={`text-xs font-bold truncate ${isSelected ? 'text-white' : 'text-zinc-300'}`}>
+                        {sc.screenName}
+                      </p>
+                      <p className="text-[10px] text-zinc-500 font-mono mt-0.5">PIN: {sc.pairingCode}</p>
+                      <div className="flex items-center gap-1 mt-1.5">
+                        <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                        <span className="text-[10px] text-emerald-400 font-medium capitalize">{sc.displayMode}</span>
+                      </div>
                     </button>
-                  ))}
-                </div>
-              </div>
-            )}
+                  );
+                } else {
+                  // Slot vacío — habilitar nueva pantalla
+                  return (
+                    <button
+                      key={`empty-${slotIndex}`}
+                      onClick={() => {
+                        if (!currentTenant) return;
+                        const newSc = Store.addScreen({
+                          tenantId: currentTenant.id,
+                          pairingCode: `TV-${Math.floor(1000 + Math.random() * 9000)}`,
+                          isPaired: false,
+                          screenName: `Pantalla ${slotIndex + 1} - ${slotNames[slotIndex]}`,
+                          displayMode: 'super',
+                          orientation: 'landscape',
+                          carouselIntervalSeconds: 8,
+                          liveVideoUrl: '',
+                          livePipIntervalMinutes: 3,
+                          livePipDurationSeconds: 15,
+                          loopVideoUrl: '',
+                          qrEnabled: true,
+                          tickerEnabled: false,
+                          tickerText: '',
+                        });
+                        loadData();
+                        setSelectedScreenId(newSc.id);
+                        triggerFeedback(`Pantalla ${slotIndex + 1} habilitada`);
+                      }}
+                      className="p-3.5 rounded-3xl text-left border border-dashed border-white/[0.12] bg-[#181a24]/50 hover:border-amber-500/40 hover:bg-amber-500/[0.05] transition group"
+                    >
+                      <div className="flex items-center gap-2 mb-2">
+                        <div className="w-6 h-6 rounded-lg bg-white/[0.06] flex items-center justify-center group-hover:bg-amber-500/20 transition">
+                          <Plus className="w-3.5 h-3.5 text-zinc-500 group-hover:text-amber-400 transition" />
+                        </div>
+                        <span className="text-[10px] font-black uppercase tracking-wider text-zinc-600 group-hover:text-amber-400 transition">
+                          TV {slotIndex + 1}
+                        </span>
+                      </div>
+                      <p className="text-xs font-bold text-zinc-500 group-hover:text-amber-300 transition">{slotNames[slotIndex]}</p>
+                      <p className="text-[10px] text-zinc-600 mt-0.5 group-hover:text-amber-400/70 transition">Tap para habilitar</p>
+                      <span className="mt-1.5 inline-block text-[9px] font-black text-emerald-500 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded-md">
+                        INCLUIDA EN TU PLAN
+                      </span>
+                    </button>
+                  );
+                }
+              })}
 
-            {/* DETALLES DE LA PANTALLA */}
+              {/* SLOT 4: Tarjeta Promocional — Pantalla Extra */}
+              <div className="p-3.5 rounded-3xl text-left border border-amber-500/20 bg-gradient-to-br from-amber-500/[0.08] to-orange-500/[0.04] relative overflow-hidden">
+                <div className="absolute top-2 right-2 text-[9px] font-black text-orange-400 bg-orange-500/15 border border-orange-500/25 px-1.5 py-0.5 rounded-md">
+                  ADICIONAL
+                </div>
+                <div className="flex items-center gap-2 mb-2">
+                  <div className="w-6 h-6 rounded-lg bg-amber-500/20 flex items-center justify-center">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  </div>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-amber-500">
+                    TV 4+
+                  </span>
+                </div>
+                <p className="text-xs font-bold text-amber-300">Más pantallas</p>
+                <p className="text-[10px] text-amber-400/70 mt-0.5 leading-relaxed">
+                  $500 MXN / año por pantalla extra
+                </p>
+                <button
+                  onClick={() => window.open('mailto:soporte@fluodelivery.com?subject=Solicitud%20pantalla%20extra', '_blank')}
+                  className="mt-2.5 w-full py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-[10px] font-black transition shadow-md"
+                >
+                  Solicitar pantalla extra
+                </button>
+              </div>
+            </div>
+
+            {/* DETALLES DE LA PANTALLA SELECCIONADA */}
             <div className="p-5 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm space-y-5">
               <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
                 <div>
@@ -996,7 +1190,7 @@ export default function AdminPage() {
                   <ScreenUrlInput
                     value={currentScreen.loopVideoUrl || ''}
                     onSave={(v) => handleUpdateCurrentScreen({ loopVideoUrl: v })}
-                    placeholder="https://.../video.mp4"
+                    placeholder="https://.../video.mp4 o URL de YouTube"
                     disabled={!currentTenant.isPremiumEnabled}
                   />
                 </div>
@@ -1703,6 +1897,127 @@ export default function AdminPage() {
                   className="flex-1 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black shadow-lg shadow-amber-500/20 transition"
                 >
                   {editingCategory ? 'Guardar Cambios' : 'Crear Categoría'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* MODAL CONFIRMAR ELIMINACIÓN DE CATEGORÍA                       */}
+      {/* ============================================================== */}
+      {categoryToDelete && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-[#181a24] border border-white/[0.1] rounded-3xl p-6 max-w-sm w-full space-y-4 shadow-2xl text-center">
+            <div className="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto">
+              <Trash2 className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-base font-black text-white">¿Eliminar categoría?</h3>
+              <p className="text-xs text-zinc-400 mt-1">
+                Se eliminará <strong className="text-white">&quot;{categoryToDelete.name}&quot;</strong>. Los platillos asignados quedarán sin categoría.
+              </p>
+            </div>
+            <div className="flex gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setCategoryToDelete(null)}
+                className="flex-1 py-2.5 rounded-2xl bg-white/[0.08] hover:bg-white/[0.14] text-zinc-300 font-bold text-xs transition"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteCategory}
+                className="flex-1 py-2.5 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white font-black text-xs shadow-lg shadow-rose-500/25 transition"
+              >
+                Sí, Eliminar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* MODAL PROGRAMAR TURNO / DAYPARTING                             */}
+      {/* ============================================================== */}
+      {scheduleModalOpen && schedulingCategory && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-[#181a24] border border-white/[0.1] rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <div>
+                <h3 className="text-base font-black text-white">Programar Turno</h3>
+                <p className="text-xs text-zinc-400">{schedulingCategory.name}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setScheduleModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-zinc-400 hover:text-white flex items-center justify-center transition"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveSchedule} className="space-y-4">
+              {/* Toggle Todo el día */}
+              <label className="flex items-center justify-between p-3 bg-[#12141c] rounded-2xl border border-white/[0.08] cursor-pointer">
+                <div>
+                  <p className="text-xs font-bold text-white">Todo el día</p>
+                  <p className="text-[11px] text-zinc-400">Visible en TV sin restricción de horario</p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={scheduleForm.allDay}
+                  onChange={(e) => setScheduleForm({ ...scheduleForm, allDay: e.target.checked, timeStart: '', timeEnd: '' })}
+                  className="w-5 h-5 accent-amber-500 cursor-pointer"
+                />
+              </label>
+
+              {/* Horario específico */}
+              {!scheduleForm.allDay && (
+                <div className="space-y-2">
+                  <p className="text-xs font-black text-amber-400 flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5" /> Rango horario
+                  </p>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="text-[10px] font-bold text-zinc-400 block mb-1">Hora Inicio:</label>
+                      <input
+                        type="time"
+                        value={scheduleForm.timeStart}
+                        onChange={(e) => setScheduleForm({ ...scheduleForm, timeStart: e.target.value })}
+                        className="w-full bg-[#12141c] border border-white/[0.08] rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-400"
+                        required={!scheduleForm.allDay}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-zinc-400 block mb-1">Hora Fin:</label>
+                      <input
+                        type="time"
+                        value={scheduleForm.timeEnd}
+                        onChange={(e) => setScheduleForm({ ...scheduleForm, timeEnd: e.target.value })}
+                        className="w-full bg-[#12141c] border border-white/[0.08] rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-400"
+                        required={!scheduleForm.allDay}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setScheduleModalOpen(false)}
+                  className="flex-1 py-2.5 rounded-2xl bg-white/[0.08] hover:bg-white/[0.14] text-zinc-300 text-xs font-bold transition"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black shadow-lg shadow-amber-500/20 transition"
+                >
+                  Guardar Turno
                 </button>
               </div>
             </form>
