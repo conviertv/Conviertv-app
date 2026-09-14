@@ -368,15 +368,26 @@ function AdminSlugClient({ slug }: { slug: string }) {
     setTimeout(() => setFeedbackMsg(''), 3000);
   };
 
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
   const loadData = async () => {
     if (!slug) return;
     try {
       // First get tenant by slug
       const tenantRes = await fetch(`/api/tenants?slug=${slug}`);
-      if (!tenantRes.ok) return;
+      if (!tenantRes.ok) {
+        if (tenantRes.status === 404) {
+          setErrorMsg(`No se encontró el negocio "${slug}". Si la base de datos es nueva, visita /api/db/init para cargar los datos de demostración.`);
+        } else {
+          const errData = await tenantRes.json().catch(() => ({}));
+          setErrorMsg(errData.error || `Error del servidor (${tenantRes.status}). Verifica la conexión a la base de datos.`);
+        }
+        return;
+      }
       const t: Tenant = await tenantRes.json();
       setTenants([t]);
       setActiveTenantId(t.id);
+      setErrorMsg(null);
 
       const [scRes, prodRes, catRes, banRes, promoRes] = await Promise.all([
         fetch(`/api/screens?tenantId=${t.id}`),
@@ -397,8 +408,10 @@ function AdminSlugClient({ slug }: { slug: string }) {
       if (catRes.ok) setCategories(await catRes.json());
       if (banRes.ok) setBanners(await banRes.json());
       if (promoRes.ok) setMobilePromo(await promoRes.json());
-    } catch (err) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
       console.error('Error cargando datos admin:', err);
+      setErrorMsg(`No se pudo conectar con el servidor: ${msg}`);
     }
   };
 
@@ -757,6 +770,26 @@ function AdminSlugClient({ slug }: { slug: string }) {
       p.description.toLowerCase().includes(productSearch.toLowerCase());
     return matchesCat && matchesSearch;
   });
+
+  if (errorMsg) {
+    return (
+      <div className="min-h-screen bg-zinc-950 text-white flex flex-col items-center justify-center p-6 text-center">
+        <div className="p-4 bg-amber-500/10 rounded-full border border-amber-500/30 mb-4">
+          <StoreIcon className="w-12 h-12 text-amber-500" />
+        </div>
+        <h1 className="text-2xl font-bold">No se pudo cargar el panel</h1>
+        <p className="text-zinc-400 mt-2 max-w-md text-sm leading-relaxed">
+          {errorMsg}
+        </p>
+        <button
+          onClick={() => loadData()}
+          className="mt-6 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black transition"
+        >
+          Reintentar conexión
+        </button>
+      </div>
+    );
+  }
 
   if (!currentTenant) {
     return (

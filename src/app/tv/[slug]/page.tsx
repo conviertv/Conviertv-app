@@ -62,6 +62,7 @@ export default function TvPage({ params }: PageProps) {
   const [currentTime, setCurrentTime] = useState('');
   const [origin, setOrigin] = useState('');
   const [showControls, setShowControls] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Carga de datos desde la API
   const loadData = useCallback(async () => {
@@ -69,9 +70,18 @@ export default function TvPage({ params }: PageProps) {
     try {
       // Primero obtenemos el tenant por slug
       const tenantRes = await fetch(`/api/tenants?slug=${slug}`, { cache: 'no-store' });
-      if (!tenantRes.ok) return;
+      if (!tenantRes.ok) {
+        if (tenantRes.status === 404) {
+          setErrorMessage(`No se encontró el negocio "${slug}". Si la base de datos es nueva, visita /api/db/init para cargar los datos de demostración.`);
+        } else {
+          const errData = await tenantRes.json().catch(() => ({}));
+          setErrorMessage(errData.error || `Error del servidor (${tenantRes.status}). Verifica la conexión a la base de datos.`);
+        }
+        return;
+      }
       const tenantData: Tenant = await tenantRes.json();
       setTenant(tenantData);
+      setErrorMessage(null);
 
       // Luego cargamos el resto usando el tenantId
       const tid = tenantData.id;
@@ -98,8 +108,10 @@ export default function TvPage({ params }: PageProps) {
       if (productsRes.ok) setProducts(await productsRes.json());
       if (categoriesRes.ok) setCategories(await categoriesRes.json());
       if (bannersRes.ok) setBanners(await bannersRes.json());
-    } catch (err) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
       console.error('Error cargando datos TV:', err);
+      setErrorMessage(`No se pudo conectar con el servidor: ${msg}`);
     }
   }, [slug]);
 
@@ -217,6 +229,26 @@ export default function TvPage({ params }: PageProps) {
       document.exitFullscreen().catch(() => {});
     }
   };
+
+  if (errorMessage) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-zinc-950 text-white p-6 text-center">
+        <div className="p-4 bg-amber-500/10 rounded-full border border-amber-500/30 mb-4">
+          <AlertTriangle className="w-12 h-12 text-amber-500" />
+        </div>
+        <h1 className="text-2xl font-bold">No se pudo cargar la cartelera</h1>
+        <p className="text-zinc-400 mt-2 max-w-md text-sm leading-relaxed">
+          {errorMessage}
+        </p>
+        <button
+          onClick={() => loadData()}
+          className="mt-6 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black transition"
+        >
+          Reintentar conexión
+        </button>
+      </div>
+    );
+  }
 
   if (!slug || !tenant || !screen) {
     return (
