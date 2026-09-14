@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Store, subscribeToSync } from '@/lib/store';
 import {
   Tenant,
   Screen,
@@ -38,6 +37,10 @@ import {
   Monitor,
   BarChart3,
   UtensilsCrossed,
+  ChevronUp,
+  ChevronDown,
+  Pencil,
+  X,
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -224,7 +227,79 @@ function IntervalInput({
   );
 }
 
-export default function AdminPage() {
+// Componente para renombrar pantalla in-line
+function InlineRename({
+  value,
+  onSave,
+}: {
+  value: string;
+  onSave: (name: string) => void;
+}) {
+  const [editing, setEditing] = React.useState(false);
+  const [local, setLocal] = React.useState(value);
+
+  React.useEffect(() => {
+    setLocal(value);
+  }, [value]);
+
+  const commit = () => {
+    const trimmed = local.trim();
+    if (trimmed && trimmed !== value) onSave(trimmed);
+    else setLocal(value);
+    setEditing(false);
+  };
+
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        value={local}
+        onChange={(e) => setLocal(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit();
+          if (e.key === 'Escape') { setLocal(value); setEditing(false); }
+        }}
+        className="text-base font-black text-white bg-transparent border-b-2 border-amber-400 focus:outline-none w-full"
+      />
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => setEditing(true)}
+      className="flex items-center gap-1.5 group text-left"
+      title="Toca para renombrar"
+    >
+      <span className="text-base font-black text-white">{value}</span>
+      <Pencil className="w-3.5 h-3.5 text-zinc-500 opacity-60 group-hover:opacity-100 group-hover:text-amber-400 transition" />
+    </button>
+  );
+}
+
+// Presets fotográficos para catálogo de productos (12 opciones gastronómicas)
+const IMAGE_PRESETS = [
+  { label: '🌮 Tacos', url: 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?w=600&auto=format&fit=crop&q=80' },
+  { label: '🍔 Hambur.', url: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=600&auto=format&fit=crop&q=80' },
+  { label: '🍕 Pizza', url: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=600&auto=format&fit=crop&q=80' },
+  { label: '🍹 Bebida', url: 'https://images.unsplash.com/photo-1551024709-8f23befc6f87?w=600&auto=format&fit=crop&q=80' },
+  { label: '🍰 Postre', url: 'https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600&auto=format&fit=crop&q=80' },
+  { label: '☕ Café', url: 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=600&auto=format&fit=crop&q=80' },
+  { label: '🥗 Ensalada', url: 'https://images.unsplash.com/photo-1546793665-c74683f339c1?w=600&auto=format&fit=crop&q=80' },
+  { label: '🍜 Pasta', url: 'https://images.unsplash.com/photo-1555949258-eb67b1ef0ceb?w=600&auto=format&fit=crop&q=80' },
+  { label: '🐟 Mariscos', url: 'https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?w=600&auto=format&fit=crop&q=80' },
+  { label: '🥩 Carne', url: 'https://images.unsplash.com/photo-1529193591184-b1d58069ecdd?w=600&auto=format&fit=crop&q=80' },
+  { label: '🌯 Wrap', url: 'https://images.unsplash.com/photo-1626700051175-6818013e1d4f?w=600&auto=format&fit=crop&q=80' },
+  { label: '🍦 Helado', url: 'https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=600&auto=format&fit=crop&q=80' },
+];
+
+export default async function AdminSlugPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  return <AdminSlugClient slug={slug} />;
+}
+
+function AdminSlugClient({ slug }: { slug: string }) {
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [activeTenantId, setActiveTenantId] = useState<string>('');
   const [screens, setScreens] = useState<Screen[]>([]);
@@ -279,6 +354,12 @@ export default function AdminPage() {
   const [bannerOrientation, setBannerOrientation] = useState<ScreenOrientation>('landscape');
   const [bannerError, setBannerError] = useState('');
 
+  // Preview TV en vivo
+  const [showTvPreview, setShowTvPreview] = useState(false);
+
+  // Modal para eliminar pantalla
+  const [screenToDelete, setScreenToDelete] = useState<Screen | null>(null);
+
   // Mensaje temporal de éxito
   const [feedbackMsg, setFeedbackMsg] = useState('');
 
@@ -287,31 +368,43 @@ export default function AdminPage() {
     setTimeout(() => setFeedbackMsg(''), 3000);
   };
 
-  const loadData = () => {
-    const list = Store.getTenants();
-    setTenants(list);
-    const currentId = activeTenantId || list[0]?.id;
-    if (currentId) {
-      setActiveTenantId(currentId);
-      const scList = Store.getScreens(currentId);
-      setScreens(scList);
-      if (scList.length > 0) {
-        setSelectedScreenId((prev) => (scList.some((s) => s.id === prev) ? prev : scList[0].id));
+  const loadData = async () => {
+    if (!slug) return;
+    try {
+      // First get tenant by slug
+      const tenantRes = await fetch(`/api/tenants?slug=${slug}`);
+      if (!tenantRes.ok) return;
+      const t: Tenant = await tenantRes.json();
+      setTenants([t]);
+      setActiveTenantId(t.id);
+
+      const [scRes, prodRes, catRes, banRes, promoRes] = await Promise.all([
+        fetch(`/api/screens?tenantId=${t.id}`),
+        fetch(`/api/products?tenantId=${t.id}`),
+        fetch(`/api/categories?tenantId=${t.id}`),
+        fetch(`/api/banners?tenantId=${t.id}`),
+        fetch(`/api/mobile-promo/${t.id}`),
+      ]);
+
+      if (scRes.ok) {
+        const scList = await scRes.json();
+        setScreens(scList);
+        if (scList.length > 0) {
+          setSelectedScreenId((prev) => (scList.some((s: Screen) => s.id === prev) ? prev : scList[0].id));
+        }
       }
-      setProducts(Store.getProducts(currentId));
-      setCategories(Store.getCategories(currentId));
-      setBanners(Store.getBanners(currentId));
-      setMobilePromo(Store.getMobilePromo(currentId));
+      if (prodRes.ok) setProducts(await prodRes.json());
+      if (catRes.ok) setCategories(await catRes.json());
+      if (banRes.ok) setBanners(await banRes.json());
+      if (promoRes.ok) setMobilePromo(await promoRes.json());
+    } catch (err) {
+      console.error('Error cargando datos admin:', err);
     }
   };
 
   useEffect(() => {
     loadData();
-    const unsub = subscribeToSync(() => {
-      loadData();
-    });
-    return () => unsub();
-  }, [activeTenantId]);
+  }, [slug]);
 
   const currentTenant = tenants.find((t) => t.id === activeTenantId);
   const currentScreen = screens.find((s) => s.id === selectedScreenId) || screens[0];
@@ -350,68 +443,75 @@ export default function AdminPage() {
     setProductModalOpen(true);
   };
 
-  const handleSaveProduct = (e: React.FormEvent) => {
+  const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentTenant) return;
-
     const priceNum = parseFloat(prodForm.price);
     if (!prodForm.name || isNaN(priceNum)) {
       alert('Por favor indica un nombre y un precio válido.');
       return;
     }
-
     const origPriceNum = prodForm.originalPrice ? parseFloat(prodForm.originalPrice) : undefined;
 
     if (editingProduct) {
-      const updated: Product = {
-        ...editingProduct,
-        name: prodForm.name.trim(),
-        categoryId: prodForm.categoryId || categories[0]?.id || 'cat-1',
-        price: priceNum,
-        originalPrice: isNaN(origPriceNum as number) ? undefined : origPriceNum,
-        badge: prodForm.badge.trim() || undefined,
-        imageUrl: prodForm.imageUrl.trim() || 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?w=600&auto=format&fit=crop&q=80',
-        description: prodForm.description.trim(),
-        isAvailable: prodForm.isAvailable,
-        isFeatured: prodForm.isFeatured,
-        isMonthlyPromo: prodForm.isMonthlyPromo,
-        updatedAt: new Date().toISOString(),
-      };
-      Store.updateProduct(updated);
-      loadData();
+      await fetch(`/api/products/${editingProduct.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: prodForm.name.trim(),
+          categoryId: prodForm.categoryId,
+          price: priceNum,
+          originalPrice: origPriceNum,
+          badge: prodForm.badge.trim() || undefined,
+          imageUrl: prodForm.imageUrl.trim(),
+          description: prodForm.description.trim(),
+          isAvailable: prodForm.isAvailable,
+          isFeatured: prodForm.isFeatured,
+          isMonthlyPromo: prodForm.isMonthlyPromo,
+        }),
+      });
       triggerFeedback('Platillo actualizado correctamente');
     } else {
-      Store.addProduct({
-        tenantId: currentTenant.id,
-        categoryId: prodForm.categoryId || categories[0]?.id || 'cat-1',
-        name: prodForm.name.trim(),
-        description: prodForm.description.trim(),
-        price: priceNum,
-        originalPrice: isNaN(origPriceNum as number) ? undefined : origPriceNum,
-        badge: prodForm.badge.trim() || undefined,
-        imageUrl: prodForm.imageUrl.trim() || 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?w=600&auto=format&fit=crop&q=80',
-        isAvailable: prodForm.isAvailable,
-        isFeatured: prodForm.isFeatured,
-        isMonthlyPromo: prodForm.isMonthlyPromo,
-        sortOrder: products.length + 1,
+      await fetch('/api/products', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tenantId: currentTenant.id,
+          categoryId: prodForm.categoryId || categories[0]?.id,
+          name: prodForm.name.trim(),
+          description: prodForm.description.trim(),
+          price: priceNum,
+          originalPrice: origPriceNum,
+          badge: prodForm.badge.trim() || undefined,
+          imageUrl: prodForm.imageUrl.trim(),
+          isAvailable: prodForm.isAvailable,
+          isFeatured: prodForm.isFeatured,
+          isMonthlyPromo: prodForm.isMonthlyPromo,
+          sortOrder: products.length + 1,
+        }),
       });
-      loadData();
       triggerFeedback('Platillo agregado al catálogo');
     }
-
+    await loadData();
     setProductModalOpen(false);
   };
 
-  const handleDeleteProduct = (productId: string, name: string) => {
-    Store.deleteProduct(productId);
-    loadData();
+  const handleDeleteProduct = async (productId: string, name: string) => {
+    await fetch(`/api/products/${productId}`, { method: 'DELETE' });
+    await loadData();
     setProductToDelete(null);
     triggerFeedback(`"${name}" eliminado del menú`);
   };
 
-  const handleToggleAvailable = (productId: string) => {
-    Store.toggleProductAvailability(productId);
-    loadData();
+  const handleToggleAvailable = async (productId: string) => {
+    const prod = products.find((p) => p.id === productId);
+    if (!prod) return;
+    await fetch(`/api/products/${productId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isAvailable: !prod.isAvailable }),
+    });
+    await loadData();
   };
 
   // Manejadores de Categorías
@@ -436,30 +536,25 @@ export default function AdminPage() {
     setCategoryModalOpen(true);
   };
 
-  const handleSaveCategory = (e: React.FormEvent) => {
+  const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentTenant || !catForm.name.trim()) return;
-
     if (editingCategory) {
-      Store.updateCategory({
-        ...editingCategory,
-        name: catForm.name.trim(),
-        timeStart: catForm.timeStart.trim() || undefined,
-        timeEnd: catForm.timeEnd.trim() || undefined,
-        isActive: catForm.isActive,
+      await fetch(`/api/categories/${editingCategory.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: catForm.name.trim(), timeStart: catForm.timeStart || undefined, timeEnd: catForm.timeEnd || undefined, isActive: catForm.isActive }),
       });
-      loadData();
       triggerFeedback('Categoría actualizada');
     } else {
-      Store.addCategory(
-        currentTenant.id,
-        catForm.name.trim(),
-        catForm.timeStart.trim() || undefined,
-        catForm.timeEnd.trim() || undefined
-      );
-      loadData();
+      await fetch('/api/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tenantId: currentTenant.id, name: catForm.name.trim(), timeStart: catForm.timeStart || undefined, timeEnd: catForm.timeEnd || undefined, sortOrder: categories.length + 1 }),
+      });
       triggerFeedback('Nueva categoría creada');
     }
+    await loadData();
     setCategoryModalOpen(false);
   };
 
@@ -467,10 +562,10 @@ export default function AdminPage() {
     setCategoryToDelete({ id: categoryId, name });
   };
 
-  const confirmDeleteCategory = () => {
+  const confirmDeleteCategory = async () => {
     if (!categoryToDelete) return;
-    Store.deleteCategory(categoryToDelete.id);
-    loadData();
+    await fetch(`/api/categories/${categoryToDelete.id}`, { method: 'DELETE' });
+    await loadData();
     triggerFeedback('Categoría eliminada');
     setCategoryToDelete(null);
   };
@@ -487,82 +582,171 @@ export default function AdminPage() {
     setScheduleModalOpen(true);
   };
 
-  const handleSaveSchedule = (e: React.FormEvent) => {
+  const handleSaveSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!schedulingCategory) return;
-    Store.updateCategory({
-      ...schedulingCategory,
-      timeStart: scheduleForm.allDay ? undefined : scheduleForm.timeStart || undefined,
-      timeEnd: scheduleForm.allDay ? undefined : scheduleForm.timeEnd || undefined,
+    await fetch(`/api/categories/${schedulingCategory.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        timeStart: scheduleForm.allDay ? undefined : scheduleForm.timeStart || undefined,
+        timeEnd: scheduleForm.allDay ? undefined : scheduleForm.timeEnd || undefined,
+      }),
     });
-    loadData();
+    await loadData();
     triggerFeedback('Horario de turno actualizado');
     setScheduleModalOpen(false);
   };
 
+  // Reordenar Productos (arriba/abajo)
+  const handleMoveProduct = async (productId: string, direction: 'up' | 'down') => {
+    const idx = products.findIndex((p) => p.id === productId);
+    if (idx === -1) return;
+    const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (targetIdx < 0 || targetIdx >= products.length) return;
+    const a = products[idx];
+    const b = products[targetIdx];
+    await Promise.all([
+      fetch(`/api/products/${a.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sortOrder: b.sortOrder }) }),
+      fetch(`/api/products/${b.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sortOrder: a.sortOrder }) }),
+    ]);
+    await loadData();
+  };
+
+  // Reordenar Categorías (arriba/abajo)
+  const handleMoveCategory = async (categoryId: string, direction: 'up' | 'down') => {
+    const idx = categories.findIndex((c) => c.id === categoryId);
+    if (idx === -1) return;
+    const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (targetIdx < 0 || targetIdx >= categories.length) return;
+    const a = categories[idx];
+    const b = categories[targetIdx];
+    await Promise.all([
+      fetch(`/api/categories/${a.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sortOrder: b.sortOrder }) }),
+      fetch(`/api/categories/${b.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sortOrder: a.sortOrder }) }),
+    ]);
+    await loadData();
+  };
+
+  // Renombrar pantalla
+  const handleRenameScreen = async (screenId: string, newName: string) => {
+    await fetch(`/api/screens/${screenId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ screenName: newName }),
+    });
+    await loadData();
+    triggerFeedback('Pantalla renombrada');
+  };
+
+  // Eliminar pantalla confirmada
+  const confirmDeleteScreen = async () => {
+    if (!screenToDelete) return;
+    await fetch(`/api/screens/${screenToDelete.id}`, { method: 'DELETE' });
+    await loadData();
+    setScreenToDelete(null);
+    triggerFeedback('Pantalla eliminada');
+  };
+
+  // Reordenar Banners (arriba/abajo)
+  const handleMoveBanner = async (bannerId: string, direction: 'up' | 'down') => {
+    const idx = banners.findIndex((b) => b.id === bannerId);
+    if (idx === -1) return;
+    const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (targetIdx < 0 || targetIdx >= banners.length) return;
+    const a = banners[idx];
+    const b = banners[targetIdx];
+    await Promise.all([
+      fetch(`/api/banners/${a.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sortOrder: b.sortOrder }) }),
+      fetch(`/api/banners/${b.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sortOrder: a.sortOrder }) }),
+    ]);
+    await loadData();
+  };
+
   // Manejadores de TV
-  const handleUpdateCurrentScreen = (fields: Partial<Screen>) => {
+  const handleUpdateCurrentScreen = async (fields: Partial<Screen>) => {
     if (!currentScreen) return;
-    const updated = { ...currentScreen, ...fields };
-    Store.updateScreen(updated);
-    loadData(); // Refrescar estado local (BroadcastChannel no notifica al emisor)
+    await fetch(`/api/screens/${currentScreen.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(fields),
+    });
+    await loadData();
     triggerFeedback('Configuración de TV sincronizada');
   };
 
-  const handleChangeDisplayMode = (mode: DisplayMode) => {
+  const handleChangeDisplayMode = async (mode: DisplayMode) => {
     if (!currentScreen) return;
     if ((mode === 'cadena' || mode === 'reproductor') && !currentTenant?.isPremiumEnabled) {
       alert('Esta plantilla requiere el Módulo Premium Franquicia.');
       return;
     }
-    Store.updateDisplayMode(currentScreen.id, mode);
-    loadData(); // Refrescar estado local (BroadcastChannel no notifica al emisor)
+    await fetch(`/api/screens/${currentScreen.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ displayMode: mode }),
+    });
+    await loadData();
     triggerFeedback(`Plantilla cambiada a ${mode.toUpperCase()}`);
   };
 
   // Manejadores de Banners
-  const handleAddBanner = (e: React.FormEvent) => {
+  const handleAddBanner = async (e: React.FormEvent) => {
     e.preventDefault();
     setBannerError('');
     if (!currentTenant || !newBannerUrl.trim()) return;
-
-    const ok = Store.addBanner(
-      currentTenant.id,
-      newBannerUrl.trim(),
-      bannerOrientation,
-      bannerTitle.trim() || undefined
-    );
-    if (!ok) {
-      setBannerError(
-        `Límite alcanzado (${currentTenant.maxBanners} banners). Cada paquete de 5 banners extra tiene un costo de $125 MXN.`
-      );
+    const res = await fetch('/api/banners', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tenantId: currentTenant.id,
+        imageUrl: newBannerUrl.trim(),
+        orientation: bannerOrientation,
+        title: bannerTitle.trim() || undefined,
+        isActive: true,
+        sortOrder: banners.length + 1,
+      }),
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      setBannerError(err.error || `Límite alcanzado (${currentTenant.maxBanners} banners)`);
     } else {
       setNewBannerUrl('');
       setBannerTitle('');
-      loadData();
+      await loadData();
       triggerFeedback('¡Banner agregado correctamente!');
     }
   };
 
-  const handleDeleteBanner = (bannerId: string) => {
+  const handleDeleteBanner = async (bannerId: string) => {
     if (confirm('¿Eliminar este banner publicitario?')) {
-      Store.deleteBanner(bannerId);
-      loadData();
+      await fetch(`/api/banners/${bannerId}`, { method: 'DELETE' });
+      await loadData();
       triggerFeedback('Banner eliminado');
     }
   };
 
-  const handleToggleBanner = (bannerId: string) => {
-    Store.toggleBannerActive(bannerId);
-    loadData();
+  const handleToggleBanner = async (bannerId: string) => {
+    const b = banners.find((b) => b.id === bannerId);
+    if (!b) return;
+    await fetch(`/api/banners/${bannerId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isActive: !b.isActive }),
+    });
+    await loadData();
   };
 
   // Manejador Promo Móvil
-  const handleSaveMobilePromo = (e: React.FormEvent) => {
+  const handleSaveMobilePromo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!mobilePromo) return;
-    Store.updateMobilePromo(mobilePromo);
-    loadData();
+    if (!mobilePromo || !currentTenant) return;
+    await fetch(`/api/mobile-promo/${currentTenant.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(mobilePromo),
+    });
+    await loadData();
     triggerFeedback('Popup del menú móvil guardado');
   };
 
@@ -577,7 +761,7 @@ export default function AdminPage() {
   if (!currentTenant) {
     return (
       <div className="min-h-screen bg-zinc-950 text-white flex items-center justify-center p-6 text-center">
-        <p className="text-zinc-400">Cargando panel de administración...</p>
+        <p className="text-zinc-400">Cargando panel de administración para <span className="text-amber-400 font-mono">{slug}</span>...</p>
       </div>
     );
   }
@@ -672,14 +856,34 @@ export default function AdminPage() {
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {categories.map((cat) => {
+                  {categories.map((cat, idx) => {
                     const count = products.filter((p) => p.categoryId === cat.id).length;
                     return (
                       <div
                         key={cat.id}
-                        className="flex items-center justify-between p-2.5 rounded-2xl bg-[#12141c] border border-white/[0.06] hover:border-white/[0.12] transition"
+                        className="flex items-center justify-between p-2.5 rounded-2xl bg-[#12141c] border border-white/[0.06] hover:border-white/[0.12] transition group"
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="flex flex-col gap-0.5 opacity-40 group-hover:opacity-100 transition">
+                            <button
+                              type="button"
+                              onClick={() => handleMoveCategory(cat.id, 'up')}
+                              disabled={idx === 0}
+                              className="p-0.5 rounded hover:bg-white/[0.1] text-zinc-400 hover:text-white disabled:opacity-20 transition"
+                              title="Subir orden"
+                            >
+                              <ChevronUp className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleMoveCategory(cat.id, 'down')}
+                              disabled={idx === categories.length - 1}
+                              className="p-0.5 rounded hover:bg-white/[0.1] text-zinc-400 hover:text-white disabled:opacity-20 transition"
+                              title="Bajar orden"
+                            >
+                              <ChevronDown className="w-3 h-3" />
+                            </button>
+                          </div>
                           <div className="w-7 h-7 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center flex-shrink-0">
                             <Tag className="w-3.5 h-3.5 text-amber-400" />
                           </div>
@@ -754,15 +958,37 @@ export default function AdminPage() {
 
             {/* LISTA DE PRODUCTOS */}
             <div className="space-y-3">
-              {filteredProducts.map((product) => (
+              {filteredProducts.map((product, idx) => (
                 <div
                   key={product.id}
-                  className={`p-3.5 rounded-3xl border transition flex items-center gap-3.5 ${
+                  className={`p-3.5 rounded-3xl border transition flex items-center gap-3 group ${
                     product.isAvailable
                       ? 'bg-[#181a24] border-white/[0.08] shadow-sm hover:border-white/[0.16]'
                       : 'bg-[#181a24]/50 border-white/[0.04] opacity-60'
                   }`}
                 >
+                  {/* Botones de reordenar */}
+                  <div className="flex flex-col gap-0.5 opacity-40 group-hover:opacity-100 transition flex-shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleMoveProduct(product.id, 'up')}
+                      disabled={idx === 0}
+                      className="p-0.5 rounded hover:bg-white/[0.1] text-zinc-400 hover:text-white disabled:opacity-20 transition"
+                      title="Subir posición"
+                    >
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleMoveProduct(product.id, 'down')}
+                      disabled={idx === filteredProducts.length - 1}
+                      className="p-0.5 rounded hover:bg-white/[0.1] text-zinc-400 hover:text-white disabled:opacity-20 transition"
+                      title="Bajar posición"
+                    >
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
                   <img
                     src={product.imageUrl}
                     alt={product.name}
@@ -865,7 +1091,7 @@ export default function AdminPage() {
               </div>
             ) : (
               <div className="space-y-3">
-                {categories.map((category) => {
+                {categories.map((category, idx) => {
                   const count = products.filter((p) => p.categoryId === category.id).length;
                   const hasSchedule = category.timeStart && category.timeEnd;
                   return (
@@ -874,30 +1100,52 @@ export default function AdminPage() {
                       className="p-4 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm"
                     >
                       <div className="flex items-center justify-between">
-                        <div className="space-y-1.5">
-                          <div className="flex items-center gap-2">
-                            <h3 className="text-sm font-black text-white">{category.name}</h3>
-                            <span className="text-[11px] text-zinc-300 bg-white/[0.08] px-2.5 py-0.5 rounded-lg border border-white/[0.06]">
-                              {count} platillos
-                            </span>
+                        <div className="flex items-center gap-3">
+                          <div className="flex flex-col gap-0.5 opacity-40 hover:opacity-100 transition">
+                            <button
+                              type="button"
+                              onClick={() => handleMoveCategory(category.id, 'up')}
+                              disabled={idx === 0}
+                              className="p-0.5 rounded hover:bg-white/[0.1] text-zinc-400 hover:text-white disabled:opacity-20 transition"
+                              title="Subir"
+                            >
+                              <ChevronUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleMoveCategory(category.id, 'down')}
+                              disabled={idx === categories.length - 1}
+                              className="p-0.5 rounded hover:bg-white/[0.1] text-zinc-400 hover:text-white disabled:opacity-20 transition"
+                              title="Bajar"
+                            >
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            </button>
                           </div>
-                          {hasSchedule ? (
-                            <div className="flex items-center gap-1.5 text-xs text-amber-400 font-bold">
-                              <Clock className="w-3.5 h-3.5" />
-                              <span>{category.timeStart} — {category.timeEnd}</span>
-                              <span className="text-[10px] font-medium text-amber-400/70 ml-1">programado</span>
+                          <div className="space-y-1.5">
+                            <div className="flex items-center gap-2">
+                              <h3 className="text-sm font-black text-white">{category.name}</h3>
+                              <span className="text-[11px] text-zinc-300 bg-white/[0.08] px-2.5 py-0.5 rounded-lg border border-white/[0.06]">
+                                {count} platillos
+                              </span>
                             </div>
-                          ) : (
-                            <div className="flex items-center gap-1.5 text-xs text-emerald-400 font-medium">
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>Visible todo el día</span>
-                            </div>
-                          )}
+                            {hasSchedule ? (
+                              <div className="flex items-center gap-1.5 text-xs text-amber-400 font-bold">
+                                <Clock className="w-3.5 h-3.5" />
+                                <span>{category.timeStart} — {category.timeEnd}</span>
+                                <span className="text-[10px] font-medium text-amber-400/70 ml-1">programado</span>
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-1.5 text-xs text-emerald-400 font-medium">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>Visible todo el día</span>
+                              </div>
+                            )}
+                          </div>
                         </div>
 
                         <button
                           onClick={() => handleOpenScheduleModal(category)}
-                          className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-white/[0.08] hover:bg-amber-500/20 text-zinc-300 hover:text-amber-400 text-xs font-bold border border-white/[0.08] hover:border-amber-500/30 transition flex-shrink-0"
+                          className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-white/[0.08] hover:bg-amber-500/20 text-zinc-300 hover:text-amber-400 text-xs font-bold border border-white/[0.08] hover:border-amber-500/30 transition flex-shrink-0 active:scale-95"
                         >
                           <Clock className="w-3.5 h-3.5" />
                           {hasSchedule ? 'Editar turno' : 'Programar'}
@@ -972,26 +1220,31 @@ export default function AdminPage() {
                   return (
                     <button
                       key={`empty-${slotIndex}`}
-                      onClick={() => {
+                      onClick={async () => {
                         if (!currentTenant) return;
-                        const newSc = Store.addScreen({
-                          tenantId: currentTenant.id,
-                          pairingCode: `TV-${Math.floor(1000 + Math.random() * 9000)}`,
-                          isPaired: false,
-                          screenName: `Pantalla ${slotIndex + 1} - ${slotNames[slotIndex]}`,
-                          displayMode: 'super',
-                          orientation: 'landscape',
-                          carouselIntervalSeconds: 8,
-                          liveVideoUrl: '',
-                          livePipIntervalMinutes: 3,
-                          livePipDurationSeconds: 15,
-                          loopVideoUrl: '',
-                          qrEnabled: true,
-                          tickerEnabled: false,
-                          tickerText: '',
+                        const slotNames = ['Mostrador', 'Terraza / Bar', 'Comedor / Entrada'];
+                        await fetch('/api/screens', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            tenantId: currentTenant.id,
+                            pairingCode: `TV-${Math.floor(1000 + Math.random() * 9000)}`,
+                            isPaired: false,
+                            screenName: `Pantalla ${slotIndex + 1} - ${slotNames[slotIndex]}`,
+                            displayMode: 'super',
+                            orientation: 'landscape',
+                            carouselIntervalSeconds: 8,
+                            liveVideoUrl: '',
+                            livePipIntervalMinutes: 3,
+                            livePipDurationSeconds: 15,
+                            loopVideoUrl: '',
+                            qrEnabled: true,
+                            tickerEnabled: false,
+                            tickerText: '',
+                          }),
                         });
-                        loadData();
-                        setSelectedScreenId(newSc.id);
+                        await loadData();
+                        setSelectedScreenId((prev) => screens[screens.length - 1]?.id || prev);
                         triggerFeedback(`Pantalla ${slotIndex + 1} habilitada`);
                       }}
                       className="p-3.5 rounded-3xl text-left border border-dashed border-white/[0.12] bg-[#181a24]/50 hover:border-amber-500/40 hover:bg-amber-500/[0.05] transition group"
@@ -1043,14 +1296,29 @@ export default function AdminPage() {
             {/* DETALLES DE LA PANTALLA SELECCIONADA */}
             <div className="p-5 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm space-y-5">
               <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
-                <div>
-                  <h3 className="text-base font-black text-white">{currentScreen.screenName}</h3>
-                  <p className="text-xs text-zinc-400">
+                <div className="flex-1 min-w-0 mr-3">
+                  <InlineRename
+                    value={currentScreen.screenName}
+                    onSave={(name) => handleRenameScreen(currentScreen.id, name)}
+                  />
+                  <p className="text-xs text-zinc-400 mt-0.5">
                     PIN de Vinculación: <span className="font-mono text-amber-400 font-bold">{currentScreen.pairingCode}</span>
                   </p>
                 </div>
-                <div className="flex items-center gap-1.5 text-xs text-emerald-400 font-bold bg-emerald-500/10 px-3 py-1.5 rounded-2xl border border-emerald-500/20">
-                  <div className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" /> Sincronizada
+                <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5 text-xs text-emerald-400 font-bold bg-emerald-500/10 px-3 py-1.5 rounded-2xl border border-emerald-500/20">
+                    <div className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" /> Sincronizada
+                  </div>
+                  {screens.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setScreenToDelete(currentScreen)}
+                      className="p-2 rounded-xl bg-white/[0.06] hover:bg-rose-500/20 text-zinc-500 hover:text-rose-400 border border-white/[0.06] hover:border-rose-500/30 transition active:scale-95"
+                      title="Eliminar pantalla"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1207,6 +1475,50 @@ export default function AdminPage() {
                 </div>
               </div>
             </div>
+
+            {/* PREVIEW EN VIVO DE SMART TV */}
+            <div className="rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowTvPreview((v) => !v)}
+                className="w-full flex items-center justify-between p-4 hover:bg-white/[0.03] transition"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center">
+                    <Eye className="w-4 h-4 text-amber-400" />
+                  </div>
+                  <div className="text-left">
+                    <p className="text-sm font-black text-white">Vista Previa de TV en Vivo</p>
+                    <p className="text-[11px] text-zinc-400">Previsualiza cómo se proyecta tu cartelera en tiempo real</p>
+                  </div>
+                </div>
+                <div className={`text-xs font-bold px-3 py-1.5 rounded-xl border transition ${showTvPreview ? 'bg-amber-500/20 text-amber-400 border-amber-500/30' : 'bg-white/[0.06] text-zinc-400 border-white/[0.06]'}`}>
+                  {showTvPreview ? 'Ocultar' : 'Ver'}
+                </div>
+              </button>
+
+              {showTvPreview && (
+                <div className="px-4 pb-4 space-y-3">
+                  <div className="relative w-full rounded-2xl overflow-hidden border border-white/[0.08] bg-black shadow-inner" style={{ paddingTop: '56.25%' }}>
+                    <iframe
+                      src={`/tv/${currentTenant.slug}`}
+                      className="absolute inset-0 w-full h-full border-0"
+                      title="Vista previa Smart TV"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <p className="text-[11px] text-zinc-500">Vista de solo lectura — la TV física permanece sincronizada</p>
+                    <Link
+                      href={`/tv/${currentTenant.slug}`}
+                      target="_blank"
+                      className="flex items-center gap-1 text-[11px] text-amber-400 hover:text-amber-300 font-bold transition"
+                    >
+                      Abrir en pantalla completa <ExternalLink className="w-3 h-3" />
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -1248,6 +1560,16 @@ export default function AdminPage() {
                   className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
                   required
                 />
+                {newBannerUrl && (
+                  <div className="mt-2 relative h-20 w-full rounded-xl overflow-hidden border border-white/[0.08] bg-[#12141c]">
+                    <img
+                      src={newBannerUrl}
+                      alt="Preview banner"
+                      className="w-full h-full object-cover"
+                      onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                    />
+                  </div>
+                )}
               </div>
               <div className="flex items-center justify-between pt-1">
                 <select
@@ -1261,7 +1583,7 @@ export default function AdminPage() {
 
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black shadow-md transition"
+                  className="px-4 py-2 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black shadow-md transition active:scale-95"
                 >
                   Subir Banner
                 </button>
@@ -1269,48 +1591,75 @@ export default function AdminPage() {
               {bannerError && <p className="text-xs text-rose-400 font-medium">{bannerError}</p>}
             </form>
 
-            {/* LISTADO VISUAL DE BANNERS */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {banners.map((b) => (
+            {/* LISTADO VISUAL DE BANNERS CON REORDENAR */}
+            <div className="space-y-3">
+              {banners.map((b, idx) => (
                 <div
                   key={b.id}
-                  className={`rounded-3xl border overflow-hidden transition relative shadow-sm ${
+                  className={`rounded-3xl border overflow-hidden transition shadow-sm flex ${
                     b.isActive ? 'bg-[#181a24] border-white/[0.08]' : 'bg-[#181a24]/50 border-white/[0.04] opacity-50'
                   }`}
                 >
-                  <div className="relative h-36 w-full bg-[#14161f]">
-                    <img src={b.imageUrl} alt={b.title || 'Banner'} className="w-full h-full object-cover" />
-                    <span className="absolute top-2 left-2 bg-black/60 backdrop-blur-md px-2.5 py-0.5 rounded-lg text-[10px] font-mono text-amber-400 uppercase border border-white/[0.08]">
-                      {b.orientation}
-                    </span>
+                  {/* Columna de reordenar */}
+                  <div className="flex flex-col items-center justify-center px-2.5 bg-white/[0.02] border-r border-white/[0.06] gap-1 flex-shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleMoveBanner(b.id, 'up')}
+                      disabled={idx === 0}
+                      className="p-1 rounded hover:bg-white/[0.1] text-zinc-500 hover:text-white disabled:opacity-20 transition"
+                      title="Subir posición"
+                    >
+                      <ChevronUp className="w-4 h-4" />
+                    </button>
+                    <span className="text-[10px] font-mono text-zinc-500 font-bold">{idx + 1}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleMoveBanner(b.id, 'down')}
+                      disabled={idx === banners.length - 1}
+                      className="p-1 rounded hover:bg-white/[0.1] text-zinc-500 hover:text-white disabled:opacity-20 transition"
+                      title="Bajar posición"
+                    >
+                      <ChevronDown className="w-4 h-4" />
+                    </button>
                   </div>
 
-                  <div className="p-3.5 flex items-center justify-between">
-                    <div>
-                      <p className="text-xs font-bold text-white truncate max-w-[150px]">
-                        {b.title || 'Sin título'}
-                      </p>
+                  <div className="flex-1 min-w-0">
+                    <div className="relative h-36 w-full bg-[#14161f]">
+                      <img src={b.imageUrl} alt={b.title || 'Banner'} className="w-full h-full object-cover" />
+                      <span className="absolute top-2 left-2 bg-black/60 backdrop-blur-md px-2.5 py-0.5 rounded-lg text-[10px] font-mono text-amber-400 uppercase border border-white/[0.08]">
+                        {b.orientation}
+                      </span>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => handleToggleBanner(b.id)}
-                        className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition ${
-                          b.isActive
-                            ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                            : 'bg-white/[0.06] text-zinc-400 border border-white/[0.06]'
-                        }`}
-                      >
-                        {b.isActive ? 'Activo' : 'Pausado'}
-                      </button>
+                    <div className="p-3.5 flex items-center justify-between">
+                      <div>
+                        <p className="text-xs font-bold text-white truncate max-w-[180px]">
+                          {b.title || 'Sin título'}
+                        </p>
+                      </div>
 
-                      <button
-                        onClick={() => handleDeleteBanner(b.id)}
-                        className="p-2 rounded-xl bg-white/[0.06] hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 border border-white/[0.06] hover:border-rose-500/30 transition"
-                        title="Eliminar banner"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleBanner(b.id)}
+                          className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition active:scale-95 ${
+                            b.isActive
+                              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                              : 'bg-white/[0.06] text-zinc-400 border border-white/[0.06]'
+                          }`}
+                        >
+                          {b.isActive ? 'Activo' : 'Pausado'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteBanner(b.id)}
+                          className="p-2 rounded-xl bg-white/[0.06] hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 border border-white/[0.06] hover:border-rose-500/30 transition active:scale-95"
+                          title="Eliminar banner"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1375,6 +1724,16 @@ export default function AdminPage() {
                   className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
                   placeholder="https://images.unsplash.com/..."
                 />
+                {mobilePromo.popupImageUrl && (
+                  <div className="mt-2 h-24 w-full rounded-xl overflow-hidden border border-white/[0.08] bg-[#12141c]">
+                    <img
+                      src={mobilePromo.popupImageUrl}
+                      alt="Preview popup"
+                      className="w-full h-full object-cover"
+                      onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                    />
+                  </div>
+                )}
               </div>
 
               <div>
@@ -1695,56 +2054,46 @@ export default function AdminPage() {
                 </div>
               </div>
 
+              {/* Imagen con preview en tiempo real y presets */}
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-bold text-zinc-300">URL de la Imagen:</label>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="text-xs font-bold text-zinc-300">Imagen del Platillo:</label>
                   <span className="text-[11px] text-zinc-400">O elige una foto rápida:</span>
                 </div>
-                
-                {/* Presets rápidos de fotos gastronómicas */}
-                <div className="flex gap-1.5 overflow-x-auto pb-2 mb-1 scrollbar-none">
-                  <button
-                    type="button"
-                    onClick={() => setProdForm({ ...prodForm, imageUrl: 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?w=600&auto=format&fit=crop&q=80' })}
-                    className="px-2.5 py-1 rounded-xl bg-white/[0.06] hover:bg-amber-500/20 text-[11px] font-bold text-zinc-300 hover:text-amber-400 border border-white/[0.06] whitespace-nowrap transition"
-                  >
-                    🌮 Tacos
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setProdForm({ ...prodForm, imageUrl: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=600&auto=format&fit=crop&q=80' })}
-                    className="px-2.5 py-1 rounded-xl bg-white/[0.06] hover:bg-amber-500/20 text-[11px] font-bold text-zinc-300 hover:text-amber-400 border border-white/[0.06] whitespace-nowrap transition"
-                  >
-                    🍔 Hamburguesa
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setProdForm({ ...prodForm, imageUrl: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=600&auto=format&fit=crop&q=80' })}
-                    className="px-2.5 py-1 rounded-xl bg-white/[0.06] hover:bg-amber-500/20 text-[11px] font-bold text-zinc-300 hover:text-amber-400 border border-white/[0.06] whitespace-nowrap transition"
-                  >
-                    🍕 Pizza
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setProdForm({ ...prodForm, imageUrl: 'https://images.unsplash.com/photo-1551024709-8f23befc6f87?w=600&auto=format&fit=crop&q=80' })}
-                    className="px-2.5 py-1 rounded-xl bg-white/[0.06] hover:bg-amber-500/20 text-[11px] font-bold text-zinc-300 hover:text-amber-400 border border-white/[0.06] whitespace-nowrap transition"
-                  >
-                    🍹 Bebida
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setProdForm({ ...prodForm, imageUrl: 'https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600&auto=format&fit=crop&q=80' })}
-                    className="px-2.5 py-1 rounded-xl bg-white/[0.06] hover:bg-amber-500/20 text-[11px] font-bold text-zinc-300 hover:text-amber-400 border border-white/[0.06] whitespace-nowrap transition"
-                  >
-                    🍰 Postre
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setProdForm({ ...prodForm, imageUrl: 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=600&auto=format&fit=crop&q=80' })}
-                    className="px-2.5 py-1 rounded-xl bg-white/[0.06] hover:bg-amber-500/20 text-[11px] font-bold text-zinc-300 hover:text-amber-400 border border-white/[0.06] whitespace-nowrap transition"
-                  >
-                    ☕ Café
-                  </button>
+
+                {/* Preview de imagen */}
+                {prodForm.imageUrl && (
+                  <div className="relative h-40 w-full rounded-2xl overflow-hidden bg-[#12141c] border border-white/[0.08] mb-3 shadow-inner">
+                    <img
+                      src={prodForm.imageUrl}
+                      alt="Preview del platillo"
+                      className="w-full h-full object-cover"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = IMAGE_PRESETS[0].url;
+                      }}
+                    />
+                    <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 via-black/30 to-transparent p-2.5">
+                      <p className="text-[10px] text-white/80 font-medium">Vista previa de la fotografía</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Presets rápidos ampliados */}
+                <div className="flex gap-1.5 overflow-x-auto pb-2 mb-2 scrollbar-none">
+                  {IMAGE_PRESETS.map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => setProdForm({ ...prodForm, imageUrl: preset.url })}
+                      className={`px-2.5 py-1 rounded-xl text-[11px] font-bold whitespace-nowrap transition flex-shrink-0 active:scale-95 ${
+                        prodForm.imageUrl === preset.url
+                          ? 'bg-amber-500 text-zinc-950 font-black shadow-md'
+                          : 'bg-white/[0.06] hover:bg-amber-500/20 text-zinc-300 hover:text-amber-400 border border-white/[0.06]'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
                 </div>
 
                 <input
@@ -1752,7 +2101,7 @@ export default function AdminPage() {
                   value={prodForm.imageUrl}
                   onChange={(e) => setProdForm({ ...prodForm, imageUrl: e.target.value })}
                   className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
-                  placeholder="https://..."
+                  placeholder="https://... (o elige una de las fotos rápidas de arriba)"
                   required
                 />
               </div>
@@ -2015,12 +2364,47 @@ export default function AdminPage() {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black shadow-lg shadow-amber-500/20 transition"
+                  className="flex-1 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black shadow-lg shadow-amber-500/20 transition active:scale-95"
                 >
                   Guardar Turno
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* MODAL: CONFIRMAR ELIMINACIÓN DE PANTALLA                       */}
+      {/* ============================================================== */}
+      {screenToDelete && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-[#181a24] border border-white/[0.1] rounded-3xl p-6 max-w-sm w-full space-y-4 shadow-2xl text-center">
+            <div className="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto">
+              <Tv className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-base font-black text-white">¿Eliminar pantalla?</h3>
+              <p className="text-xs text-zinc-400 mt-1">
+                Se desvinculará <strong className="text-white">"{screenToDelete.screenName}"</strong> y se removerá su configuración.
+              </p>
+            </div>
+            <div className="flex gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setScreenToDelete(null)}
+                className="flex-1 py-2.5 rounded-2xl bg-white/[0.08] hover:bg-white/[0.14] text-zinc-300 font-bold text-xs transition active:scale-95"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteScreen}
+                className="flex-1 py-2.5 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white font-black text-xs shadow-lg shadow-rose-500/25 transition active:scale-95"
+              >
+                Sí, Eliminar
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -1,8 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import {
   Tv,
   Smartphone,
@@ -10,31 +9,9 @@ import {
   ShieldCheck,
   ArrowRight,
   Sparkles,
-  Layers,
-  KeyRound,
-  CheckCircle2,
 } from 'lucide-react';
-import { Store } from '@/lib/store';
 
 export default function HomePage() {
-  const router = useRouter();
-  const [pinCode, setPinCode] = useState('');
-  const [pinError, setPinError] = useState('');
-
-  const handlePairByPin = (e: React.FormEvent) => {
-    e.preventDefault();
-    setPinError('');
-    const screen = Store.getScreenByPairingCode(pinCode);
-    if (screen) {
-      const tenant = Store.getTenants().find((t) => t.id === screen.tenantId);
-      if (tenant) {
-        router.push(`/tv/${tenant.slug}`);
-        return;
-      }
-    }
-    setPinError('Código PIN no encontrado o expirado. Prueba con TV-8421');
-  };
-
   return (
     <div className="min-h-screen bg-zinc-950 text-white font-sans flex flex-col justify-between selection:bg-amber-500 selection:text-zinc-950">
       {/* HEADER */}
@@ -57,7 +34,7 @@ export default function HomePage() {
         </Link>
       </header>
 
-      {/* HERO & VINCULACIÓN POR PIN */}
+      {/* HERO */}
       <main className="max-w-5xl mx-auto px-6 py-12 w-full space-y-12">
         <div className="text-center max-w-2xl mx-auto space-y-4">
           <div className="inline-flex items-center gap-2 bg-amber-500/10 border border-amber-500/30 text-amber-400 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider">
@@ -71,35 +48,7 @@ export default function HomePage() {
           </p>
         </div>
 
-        {/* MÓDULO DE VINCULACIÓN POR PIN (SIMULACIÓN SMART TV) */}
-        <div className="max-w-md mx-auto bg-zinc-900/90 border border-zinc-800 rounded-3xl p-6 shadow-2xl">
-          <div className="flex items-center gap-2 text-sm font-black text-amber-400 mb-1">
-            <KeyRound className="w-4 h-4" /> Vincular Smart TV mediante PIN
-          </div>
-          <p className="text-xs text-zinc-400 mb-4">
-            Ingresa el código que aparece en tu pantalla (Código demo: <strong className="text-white font-mono">TV-8421</strong>):
-          </p>
-          <form onSubmit={handlePairByPin} className="space-y-3">
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={pinCode}
-                onChange={(e) => setPinCode(e.target.value.toUpperCase())}
-                placeholder="Ej. TV-8421"
-                className="flex-1 bg-zinc-950 border border-zinc-800 rounded-2xl px-4 py-3 text-sm font-mono text-center tracking-widest text-amber-400 placeholder-zinc-600 focus:outline-none focus:border-amber-400"
-              />
-              <button
-                type="submit"
-                className="px-5 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-xs shadow-lg transition"
-              >
-                Conectar
-              </button>
-            </div>
-            {pinError && <p className="text-xs text-rose-400 font-medium">{pinError}</p>}
-          </form>
-        </div>
-
-        {/* ACCESOS DIRECTOS A LOS 4 ROLES DEL SISTEMA */}
+        {/* ACCESOS DIRECTOS */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {/* Tarjeta 1: Vista TV */}
           <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 flex flex-col justify-between hover:border-zinc-700 transition group shadow-xl">
@@ -120,7 +69,7 @@ export default function HomePage() {
             </Link>
           </div>
 
-          {/* Tarjeta 2: Panel Admin Móvil */}
+          {/* Tarjeta 2: Panel Admin */}
           <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 flex flex-col justify-between hover:border-zinc-700 transition group shadow-xl">
             <div>
               <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 mb-4 group-hover:scale-110 transition-transform">
@@ -128,14 +77,14 @@ export default function HomePage() {
               </div>
               <h3 className="text-lg font-black text-white">2. Panel Dueño (PWA)</h3>
               <p className="text-xs text-zinc-400 mt-2 leading-relaxed">
-                Control móvil táctil para pausar productos ("Agotado" en 1 toque), editar precios numéricos, cambiar de plantilla y actualizar la marquesina.
+                Control móvil táctil para pausar productos ("Agotado" en 1 toque), editar precios, cambiar de plantilla y actualizar la marquesina.
               </p>
             </div>
             <Link
-              href="/admin"
+              href="/admin/tacos-el-guero"
               className="mt-6 inline-flex items-center justify-between w-full px-4 py-3 rounded-2xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-emerald-400 border border-zinc-700 shadow"
             >
-              Abrir Panel Móvil <ArrowRight className="w-4 h-4" />
+              Abrir Panel Admin <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
 
@@ -162,7 +111,7 @@ export default function HomePage() {
 
       {/* FOOTER */}
       <footer className="border-t border-zinc-900 py-6 px-6 text-center text-xs text-zinc-500">
-        <p>Sistema de Cartelera Digital & Menú Board • Arquitectura Serverless / Cero Costo Fijo</p>
+        <p>Sistema de Cartelera Digital & Menú Board • Arquitectura PostgreSQL / Serverless</p>
       </footer>
     </div>
   );

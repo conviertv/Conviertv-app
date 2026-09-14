@@ -44,3 +44,4 @@ next-env.d.ts
 VPS/
 ultima_conversacion.txt
 respuesta*.txt
+estado_vps.txt

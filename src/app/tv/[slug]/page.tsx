@@ -1,8 +1,7 @@
 'use client';
 
-import React, { useEffect, useState, useMemo, use } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Store, subscribeToSync } from '@/lib/store';
 import { Tenant, Screen, Product, Category, PromoBanner } from '@/lib/types';
 import {
   Wifi,
@@ -45,8 +44,11 @@ function isYouTubeUrl(url?: string): boolean {
 }
 
 export default function TvPage({ params }: PageProps) {
-  const resolvedParams = use(params);
-  const slug = resolvedParams.slug;
+  const [slug, setSlug] = React.useState('');
+
+  React.useEffect(() => {
+    params.then((p) => setSlug(p.slug));
+  }, [params]);
 
   const [tenant, setTenant] = useState<Tenant | null>(null);
   const [screens, setScreens] = useState<Screen[]>([]);
@@ -61,69 +63,79 @@ export default function TvPage({ params }: PageProps) {
   const [origin, setOrigin] = useState('');
   const [showControls, setShowControls] = useState(true);
 
-  // Carga y sincronización de datos
-  const loadData = () => {
-    const t = Store.getTenantBySlug(slug);
-    if (t) {
-      setTenant(t);
-      const scList = Store.getScreens(t.id);
-      setScreens(scList);
-      setProducts(Store.getProducts(t.id));
-      setCategories(Store.getCategories(t.id));
-      setBanners(Store.getBanners(t.id));
+  // Carga de datos desde la API
+  const loadData = useCallback(async () => {
+    if (!slug) return;
+    try {
+      // Primero obtenemos el tenant por slug
+      const tenantRes = await fetch(`/api/tenants?slug=${slug}`, { cache: 'no-store' });
+      if (!tenantRes.ok) return;
+      const tenantData: Tenant = await tenantRes.json();
+      setTenant(tenantData);
 
-      if (scList.length > 0) {
-        // Checar si hay pantalla guardada en localStorage para esta TV
-        const savedScreenId = typeof window !== 'undefined' ? localStorage.getItem(`ptv_assigned_screen_${slug}`) : null;
-        if (savedScreenId && scList.some((s) => s.id === savedScreenId)) {
-          setSelectedScreenId(savedScreenId);
-        } else {
-          setSelectedScreenId((prev) => (prev && scList.some((s) => s.id === prev) ? prev : scList[0].id));
+      // Luego cargamos el resto usando el tenantId
+      const tid = tenantData.id;
+      const [screensRes, productsRes, categoriesRes, bannersRes] = await Promise.all([
+        fetch(`/api/screens?tenantId=${tid}`, { cache: 'no-store' }),
+        fetch(`/api/products?tenantId=${tid}`, { cache: 'no-store' }),
+        fetch(`/api/categories?tenantId=${tid}`, { cache: 'no-store' }),
+        fetch(`/api/banners?tenantId=${tid}`, { cache: 'no-store' }),
+      ]);
+
+      if (screensRes.ok) {
+        const scList: Screen[] = await screensRes.json();
+        setScreens(scList);
+        if (scList.length > 0) {
+          const savedScreenId = localStorage.getItem(`ptv_assigned_screen_${slug}`);
+          if (savedScreenId && scList.some((s) => s.id === savedScreenId)) {
+            setSelectedScreenId(savedScreenId);
+          } else {
+            setSelectedScreenId((prev) => (prev && scList.some((s) => s.id === prev) ? prev : scList[0].id));
+          }
         }
       }
-    }
-  };
 
-  // Asignar pantalla específica a esta TV
+      if (productsRes.ok) setProducts(await productsRes.json());
+      if (categoriesRes.ok) setCategories(await categoriesRes.json());
+      if (bannersRes.ok) setBanners(await bannersRes.json());
+    } catch (err) {
+      console.error('Error cargando datos TV:', err);
+    }
+  }, [slug]);
+
+  // Asignar pantalla específica a esta TV (UI state local — tiene sentido en localStorage)
   const handleSelectScreen = (screenId: string) => {
     setSelectedScreenId(screenId);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(`ptv_assigned_screen_${slug}`, screenId);
-    }
+    localStorage.setItem(`ptv_assigned_screen_${slug}`, screenId);
   };
 
   useEffect(() => {
-    loadData();
-    if (typeof window !== 'undefined') {
-      setOrigin(window.location.origin);
-      // Checar parámetro URL ?screen=
-      const urlParams = new URLSearchParams(window.location.search);
-      const queryScreen = urlParams.get('screen');
-      if (queryScreen) {
-        setSelectedScreenId(queryScreen);
-        localStorage.setItem(`ptv_assigned_screen_${slug}`, queryScreen);
-      }
+    if (!slug) return;
+    setOrigin(window.location.origin);
+    // Checar parámetro URL ?screen=
+    const urlParams = new URLSearchParams(window.location.search);
+    const queryScreen = urlParams.get('screen');
+    if (queryScreen) {
+      setSelectedScreenId(queryScreen);
+      localStorage.setItem(`ptv_assigned_screen_${slug}`, queryScreen);
     }
-    const unsubscribe = subscribeToSync(() => {
-      loadData();
-    });
-    return () => unsubscribe();
-  }, [slug]);
+    loadData();
+    // Polling cada 30 segundos
+    const pollInterval = setInterval(loadData, 30000);
+    return () => clearInterval(pollInterval);
+  }, [slug, loadData]);
 
   // Pantalla activa seleccionada
   const screen = screens.find((s) => s.id === selectedScreenId) || screens[0] || null;
 
-  // Auto-ocultar barra de control en Smart TV tras 3 segundos de inactividad
+  // Auto-ocultar barra de control en Smart TV tras 3.5 segundos de inactividad
   useEffect(() => {
     let timeout: NodeJS.Timeout;
     const handleMouseMove = () => {
       setShowControls(true);
       clearTimeout(timeout);
-      timeout = setTimeout(() => {
-        setShowControls(false);
-      }, 3500);
+      timeout = setTimeout(() => setShowControls(false), 3500);
     };
-
     window.addEventListener('mousemove', handleMouseMove);
     return () => {
       window.removeEventListener('mousemove', handleMouseMove);
@@ -135,9 +147,7 @@ export default function TvPage({ params }: PageProps) {
   useEffect(() => {
     const updateClock = () => {
       const now = new Date();
-      setCurrentTime(
-        now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })
-      );
+      setCurrentTime(now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }));
     };
     updateClock();
     const timer = setInterval(updateClock, 1000);
@@ -152,7 +162,6 @@ export default function TvPage({ params }: PageProps) {
     const currentMinutes = now.getMinutes();
     const currentTimeStr = `${String(currentHours).padStart(2, '0')}:${String(currentMinutes).padStart(2, '0')}`;
 
-    // Categorías activas en el horario actual
     const activeCategoryIds = new Set(
       categories
         .filter((cat) => {
@@ -164,7 +173,6 @@ export default function TvPage({ params }: PageProps) {
     );
 
     const scheduled = activeProducts.filter((p) => activeCategoryIds.has(p.categoryId));
-    // Si ninguna coincide con el horario (ej. fuera de turno), mostrar todos los disponibles
     return scheduled.length > 0 ? scheduled : activeProducts;
   }, [products, categories]);
 
@@ -194,14 +202,10 @@ export default function TvPage({ params }: PageProps) {
     if (!screen || screen.displayMode !== 'reproductor') return;
     const intervalMin = (screen.livePipIntervalMinutes || 3) * 60 * 1000;
     const durationSec = (screen.livePipDurationSeconds || 15) * 1000;
-
     const pipTimer = setInterval(() => {
       setIsPipActive(true);
-      setTimeout(() => {
-        setIsPipActive(false);
-      }, durationSec);
+      setTimeout(() => setIsPipActive(false), durationSec);
     }, intervalMin);
-
     return () => clearInterval(pipTimer);
   }, [screen]);
 
@@ -214,14 +218,13 @@ export default function TvPage({ params }: PageProps) {
     }
   };
 
-  if (!tenant || !screen) {
+  if (!slug || !tenant || !screen) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-zinc-950 text-white p-6 text-center">
         <Tv className="w-16 h-16 text-amber-500 mb-4 animate-pulse" />
-        <h1 className="text-3xl font-bold">Pantalla no vinculada</h1>
+        <h1 className="text-3xl font-bold">Cargando pantalla...</h1>
         <p className="text-zinc-400 mt-2 max-w-md">
-          No se encontró configuración para el slug <code className="text-amber-400">"{slug}"</code>.
-          Verifica en el panel o vincula mediante PIN.
+          Conectando con la base de datos para <code className="text-amber-400">"{slug}"</code>
         </p>
       </div>
     );
@@ -251,13 +254,8 @@ export default function TvPage({ params }: PageProps) {
     );
   }
 
-
   const qrUrl = `${origin}/m/${tenant.slug}`;
-  const currentProducts = availableProducts.slice(
-    pageIndex * itemsPerPage,
-    (pageIndex + 1) * itemsPerPage
-  );
-
+  const currentProducts = availableProducts.slice(pageIndex * itemsPerPage, (pageIndex + 1) * itemsPerPage);
   const isPortrait = screen.orientation === 'portrait';
 
   return (
@@ -295,7 +293,6 @@ export default function TvPage({ params }: PageProps) {
 
         {/* SELECTOR DE PANTALLAS RÁPIDO & RELOJ */}
         <div className="flex items-center gap-6">
-          {/* Selector visible en hover/movimiento */}
           {showControls && screens.length > 1 && (
             <div className="flex items-center gap-1.5 bg-zinc-950/80 border border-zinc-800 p-1 rounded-2xl animate-fadeIn">
               {screens.map((sc) => (
@@ -337,9 +334,7 @@ export default function TvPage({ params }: PageProps) {
 
       {/* ÁREA CENTRAL SEGÚN LA PLANTILLA ACTIVA */}
       <section className="relative z-10 flex-1 flex flex-col overflow-hidden">
-        {/* ============================================================== */}
-        {/* PLANTILLA 1: "SUPER" (Catálogo Dinámico / Pasarela)            */}
-        {/* ============================================================== */}
+        {/* PLANTILLA 1: "SUPER" (Catálogo Dinámico / Pasarela) */}
         {screen.displayMode === 'super' && (
           <div className="flex-1 p-6 flex flex-col justify-center">
             <div
@@ -372,12 +367,8 @@ export default function TvPage({ params }: PageProps) {
 
                   <div className="flex-1 flex flex-col justify-between">
                     <div>
-                      <h3 className="text-xl font-extrabold text-white line-clamp-1">
-                        {product.name}
-                      </h3>
-                      <p className="text-xs text-zinc-400 mt-1 line-clamp-2 leading-relaxed">
-                        {product.description}
-                      </p>
+                      <h3 className="text-xl font-extrabold text-white line-clamp-1">{product.name}</h3>
+                      <p className="text-xs text-zinc-400 mt-1 line-clamp-2 leading-relaxed">{product.description}</p>
                     </div>
 
                     <div className="flex items-baseline justify-between mt-3 pt-3 border-t border-zinc-800/80">
@@ -400,8 +391,6 @@ export default function TvPage({ params }: PageProps) {
               ))}
             </div>
 
-
-            {/* Paginador indicador */}
             {totalPages > 1 && (
               <div className="flex justify-center gap-2 mt-4">
                 {Array.from({ length: totalPages }).map((_, i) => (
@@ -417,9 +406,7 @@ export default function TvPage({ params }: PageProps) {
           </div>
         )}
 
-        {/* ============================================================== */}
-        {/* PLANTILLA 2: "BANNERS" (Carrusel de Gráficos 1080p)            */}
-        {/* ============================================================== */}
+        {/* PLANTILLA 2: "BANNERS" (Carrusel de Gráficos 1080p) */}
         {screen.displayMode === 'banners' && (
           <div className="relative flex-1 w-full h-full overflow-hidden bg-black">
             {banners.length > 0 ? (
@@ -430,11 +417,7 @@ export default function TvPage({ params }: PageProps) {
                     index === bannerIndex ? 'opacity-100 z-10' : 'opacity-0 z-0'
                   }`}
                 >
-                  <img
-                    src={banner.imageUrl}
-                    alt={`Banner ${index + 1}`}
-                    className="w-full h-full object-cover"
-                  />
+                  <img src={banner.imageUrl} alt={`Banner ${index + 1}`} className="w-full h-full object-cover" />
                 </div>
               ))
             ) : (
@@ -445,12 +428,9 @@ export default function TvPage({ params }: PageProps) {
           </div>
         )}
 
-        {/* ============================================================== */}
-        {/* PLANTILLA 3: "CADENA" (50% Video en Bucle + 50% Menú en Vivo)  */}
-        {/* ============================================================== */}
+        {/* PLANTILLA 3: "CADENA" (50% Video en Bucle + 50% Menú en Vivo) */}
         {screen.displayMode === 'cadena' && (
           <div className={`flex-1 flex ${isPortrait ? 'flex-col' : 'flex-row'} p-4 gap-4 overflow-hidden`}>
-            {/* Lado Video en Bucle */}
             <div className={`${isPortrait ? 'h-1/2 w-full' : 'w-1/2 h-full'} rounded-3xl overflow-hidden relative bg-black shadow-2xl border border-zinc-800`}>
               {screen.loopVideoUrl ? (
                 isYouTubeUrl(screen.loopVideoUrl) ? (
@@ -461,14 +441,7 @@ export default function TvPage({ params }: PageProps) {
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   />
                 ) : (
-                  <video
-                    src={screen.loopVideoUrl}
-                    autoPlay
-                    loop
-                    muted
-                    playsInline
-                    className="w-full h-full object-cover"
-                  />
+                  <video src={screen.loopVideoUrl} autoPlay loop muted playsInline className="w-full h-full object-cover" />
                 )
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-zinc-500">
@@ -480,20 +453,12 @@ export default function TvPage({ params }: PageProps) {
               </div>
             </div>
 
-            {/* Lado Menú Dinámico */}
             <div className={`${isPortrait ? 'h-1/2 w-full' : 'w-1/2 h-full'} flex flex-col justify-between overflow-y-auto`}>
               <div className="grid grid-cols-2 gap-3">
                 {currentProducts.slice(0, 4).map((product) => (
-                  <div
-                    key={product.id}
-                    className="bg-zinc-900/90 rounded-2xl p-3 border border-zinc-800 flex flex-col justify-between"
-                  >
+                  <div key={product.id} className="bg-zinc-900/90 rounded-2xl p-3 border border-zinc-800 flex flex-col justify-between">
                     <div className="relative h-28 w-full rounded-xl overflow-hidden mb-2">
-                      <img
-                        src={product.imageUrl}
-                        alt={product.name}
-                        className="w-full h-full object-cover"
-                      />
+                      <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover" />
                       {product.badge && (
                         <span className="absolute top-2 right-2 bg-amber-500 text-zinc-950 text-[9px] font-black uppercase px-2 py-0.5 rounded-full shadow">
                           {product.badge}
@@ -501,9 +466,7 @@ export default function TvPage({ params }: PageProps) {
                       )}
                     </div>
                     <div>
-                      <h4 className="font-extrabold text-white text-base line-clamp-1">
-                        {product.name}
-                      </h4>
+                      <h4 className="font-extrabold text-white text-base line-clamp-1">{product.name}</h4>
                       <div className="flex items-baseline justify-between mt-2">
                         <span className="text-2xl font-black text-amber-400 font-mono">
                           ${Number(product.price).toFixed(2)}
@@ -517,12 +480,9 @@ export default function TvPage({ params }: PageProps) {
           </div>
         )}
 
-        {/* ============================================================== */}
-        {/* PLANTILLA 4: "REPRODUCTOR" (Video Web + Picture-in-Picture)     */}
-        {/* ============================================================== */}
+        {/* PLANTILLA 4: "REPRODUCTOR" (Video Web + Picture-in-Picture) */}
         {screen.displayMode === 'reproductor' && (
           <div className="relative flex-1 w-full h-full bg-black overflow-hidden">
-            {/* Reproductor de Video */}
             <div
               className={`transition-all duration-700 ease-in-out ${
                 isPipActive
@@ -544,7 +504,6 @@ export default function TvPage({ params }: PageProps) {
               )}
             </div>
 
-            {/* Espacio Revelado durante el PiP (Anuncio Promocional) */}
             {isPipActive && (
               <div className="absolute inset-0 z-10 p-10 flex flex-col justify-center bg-zinc-950/95 backdrop-blur-xl animate-fadeIn">
                 <div className="max-w-2xl">
@@ -554,9 +513,7 @@ export default function TvPage({ params }: PageProps) {
                   <h2 className="text-5xl font-black text-white mt-4 leading-tight">
                     {availableProducts[0]?.name || 'Prueba nuestras especialidades'}
                   </h2>
-                  <p className="text-zinc-300 text-lg mt-3 leading-relaxed">
-                    {availableProducts[0]?.description}
-                  </p>
+                  <p className="text-zinc-300 text-lg mt-3 leading-relaxed">{availableProducts[0]?.description}</p>
                   <p className="text-6xl font-black text-amber-400 font-mono mt-6">
                     ${Number(availableProducts[0]?.price || 0).toFixed(2)}
                   </p>
@@ -569,7 +526,6 @@ export default function TvPage({ params }: PageProps) {
 
       {/* FOOTER: CINTILLO TICKER + CÓDIGO QR + CANDADO DE MARCA */}
       <footer className="relative z-20 bg-zinc-900/95 border-t border-zinc-800">
-        {/* Marquesina / Ticker */}
         {screen.tickerEnabled && (
           <div className="bg-amber-500 text-zinc-950 font-extrabold text-sm py-1.5 px-4 overflow-hidden whitespace-nowrap shadow-inner flex items-center">
             <span className="animate-marquee inline-block font-sans tracking-wide">
@@ -578,7 +534,6 @@ export default function TvPage({ params }: PageProps) {
           </div>
         )}
 
-        {/* Barra inferior */}
         <div className="flex items-center justify-between px-8 py-3 bg-zinc-950">
           <div className="flex items-center gap-3 text-xs text-zinc-400">
             <div className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
@@ -588,7 +543,6 @@ export default function TvPage({ params }: PageProps) {
             </span>
           </div>
 
-          {/* Código QR Flotante */}
           {screen.qrEnabled && (
             <div className="flex items-center gap-3 bg-zinc-900 border border-zinc-800 rounded-2xl px-4 py-2 shadow-lg">
               <div className="text-right">

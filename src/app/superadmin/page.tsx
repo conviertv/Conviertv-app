@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Store, subscribeToSync } from '@/lib/store';
 import { Tenant } from '@/lib/types';
 import {
   ShieldCheck,
@@ -21,37 +20,61 @@ import Link from 'next/link';
 export default function SuperAdminPage() {
   const [tenants, setTenants] = useState<Tenant[]>([]);
 
-  const loadData = () => {
-    setTenants(Store.getTenants());
+  const loadData = async () => {
+    try {
+      const res = await fetch('/api/tenants');
+      if (res.ok) {
+        const data = await res.json();
+        setTenants(Array.isArray(data) ? data : []);
+      }
+    } catch (err) {
+      console.error('Error cargando tenants:', err);
+    }
   };
 
   useEffect(() => {
     loadData();
-    const unsub = subscribeToSync(() => loadData());
-    return () => unsub();
   }, []);
 
-  const handleActivateLicense = (tenantId: string) => {
-    if (confirm('¿Confirmas la activación de la licencia por 365 días ($1,500 MXN)?')) {
-      Store.activateTenantLicense(tenantId, 365);
+  const handleActivateLicense = async (tenantId: string) => {
+    if (!confirm('¿Confirmas la activación de la licencia por 365 días ($1,500 MXN)?')) return;
+    const expiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+    const res = await fetch(`/api/tenants/${tenantId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ licenseStatus: 'active', licenseExpiresAt: expiresAt }),
+    });
+    if (res.ok) {
       alert('¡Licencia anual activada con éxito!');
+      loadData();
     }
   };
 
-  const handleTogglePremium = (tenantId: string, current: boolean) => {
-    Store.toggleTenantPremium(tenantId, !current);
+  const handleTogglePremium = async (tenantId: string, current: boolean) => {
+    await fetch(`/api/tenants/${tenantId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isPremiumEnabled: !current }),
+    });
+    loadData();
   };
 
-  const handleAddQuota = (tenantId: string) => {
-    Store.addBannerQuota(tenantId, 5);
+  const handleAddQuota = async (tenantId: string, currentMax: number) => {
+    await fetch(`/api/tenants/${tenantId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ maxBanners: currentMax + 5 }),
+    });
     alert('¡Se agregaron 5 espacios adicionales de banners a la cuenta!');
+    loadData();
   };
 
-  const handleResetDefaults = () => {
-    if (confirm('¿Restaurar todos los datos a la versión inicial de demostración? Se recargarán platillos, categorías y pantallas demo.')) {
-      Store.resetToDefaults();
-      loadData();
+  const handleResetDefaults = async () => {
+    if (!confirm('¿Restaurar todos los datos a la versión inicial de demostración? Se recargarán platillos, categorías y pantallas demo.')) return;
+    const res = await fetch('/api/db/init');
+    if (res.ok) {
       alert('¡Datos restaurados a valores iniciales!');
+      loadData();
     }
   };
 
@@ -78,7 +101,7 @@ export default function SuperAdminPage() {
             Restaurar Datos Demo
           </button>
           <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">
-            VPS Hostinger: Activo
+            PostgreSQL: Activo
           </span>
         </div>
       </header>
@@ -131,7 +154,7 @@ export default function SuperAdminPage() {
                   </Link>
 
                   <Link
-                    href={`/admin`}
+                    href={`/admin/${t.slug}`}
                     target="_blank"
                     className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-200"
                   >
@@ -205,7 +228,7 @@ export default function SuperAdminPage() {
                     </p>
                   </div>
                   <button
-                    onClick={() => handleAddQuota(t.id)}
+                    onClick={() => handleAddQuota(t.id, t.maxBanners)}
                     className="mt-3 w-full py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-amber-400 border border-amber-500/20 font-extrabold text-xs transition"
                   >
                     +5 Espacios de Banner

@@ -1,17 +1,13 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, use } from 'react';
-import { Store } from '@/lib/store';
 import { Tenant, Category, Product, MobilePromoConfig } from '@/lib/types';
 import {
   Search,
   Sparkles,
   X,
-  Store as StoreIcon,
   Tag,
   Clock,
-  CheckCircle2,
-  XCircle,
 } from 'lucide-react';
 
 interface PageProps {
@@ -32,25 +28,38 @@ export default function ClientMenuPage({ params }: PageProps) {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
   useEffect(() => {
-    const t = Store.getTenantBySlug(slug);
-    if (t) {
-      setTenant(t);
-      setCategories(Store.getCategories(t.id));
-      setProducts(Store.getProducts(t.id));
-      const promo = Store.getMobilePromo(t.id);
-      setPromoConfig(promo);
+    const loadData = async () => {
+      try {
+        const tenantRes = await fetch(`/api/tenants?slug=${slug}`);
+        if (!tenantRes.ok) return;
+        const t: Tenant = await tenantRes.json();
+        setTenant(t);
 
-      // Incrementar contador de escaneos QR
-      Store.incrementQrScans(t.id);
+        const [catsRes, prodsRes, promoRes] = await Promise.all([
+          fetch(`/api/categories?tenantId=${t.id}`),
+          fetch(`/api/products?tenantId=${t.id}`),
+          fetch(`/api/mobile-promo/${t.id}`),
+        ]);
 
-      // Mostrar popup promocional tras 1 segundo si está habilitado
-      if (promo && promo.popupEnabled) {
-        const timer = setTimeout(() => {
-          setShowPromoPopup(true);
-        }, 800);
-        return () => clearTimeout(timer);
+        if (catsRes.ok) setCategories(await catsRes.json());
+        if (prodsRes.ok) setProducts(await prodsRes.json());
+
+        if (promoRes.ok) {
+          const promo: MobilePromoConfig = await promoRes.json();
+          setPromoConfig(promo);
+          if (promo.popupEnabled) {
+            setTimeout(() => setShowPromoPopup(true), 800);
+          }
+        }
+
+        // Incrementar contador de escaneos QR
+        fetch(`/api/qr-scan/${t.id}`, { method: 'POST' }).catch(() => {});
+      } catch (err) {
+        console.error('Error cargando menú:', err);
       }
-    }
+    };
+
+    loadData();
   }, [slug]);
 
   // Filtrado de productos por categoría y búsqueda
@@ -74,7 +83,7 @@ export default function ClientMenuPage({ params }: PageProps) {
 
   const handleOpenProduct = (p: Product) => {
     setSelectedProduct(p);
-    Store.incrementProductViews(p.id);
+    fetch(`/api/products/${p.id}/view`, { method: 'POST' }).catch(() => {});
   };
 
   if (!tenant) {
@@ -102,9 +111,7 @@ export default function ClientMenuPage({ params }: PageProps) {
             </div>
           )}
           <div>
-            <h1 className="text-xl font-black text-white leading-tight">
-              {tenant.businessName}
-            </h1>
+            <h1 className="text-xl font-black text-white leading-tight">{tenant.businessName}</h1>
             <div className="flex items-center gap-2 mt-1">
               <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
                 <Clock className="w-3 h-3" /> Abierto ahora
@@ -199,9 +206,7 @@ export default function ClientMenuPage({ params }: PageProps) {
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] text-zinc-400 line-clamp-2 mt-0.5 leading-relaxed">
-                  {p.description}
-                </p>
+                <p className="text-[11px] text-zinc-400 line-clamp-2 mt-0.5 leading-relaxed">{p.description}</p>
                 <div className="flex items-baseline gap-2 mt-2">
                   <span className="text-base font-black text-amber-400 font-mono">
                     ${Number(p.price).toFixed(2)}
@@ -225,12 +230,8 @@ export default function ClientMenuPage({ params }: PageProps) {
 
       {/* FOOTER DISCRETO CON ID DE LICENCIA */}
       <footer className="text-center py-6 px-4 border-t border-zinc-900 text-[11px] text-zinc-500">
-        <p>
-          Menú oficial de <strong className="text-zinc-400">{tenant.businessName}</strong>
-        </p>
-        <p className="mt-1 font-mono text-[10px] text-zinc-600">
-          Licencia Autorizada #{tenant.licenseKey}
-        </p>
+        <p>Menú oficial de <strong className="text-zinc-400">{tenant.businessName}</strong></p>
+        <p className="mt-1 font-mono text-[10px] text-zinc-600">Licencia Autorizada #{tenant.licenseKey}</p>
       </footer>
 
       {/* MODAL POPUP PROMOCIONAL (BIENVENIDA) */}
@@ -246,18 +247,12 @@ export default function ClientMenuPage({ params }: PageProps) {
 
             {promoConfig.popupImageUrl && (
               <div className="w-full h-44 rounded-2xl overflow-hidden mb-4 shadow">
-                <img
-                  src={promoConfig.popupImageUrl}
-                  alt={promoConfig.popupTitle}
-                  className="w-full h-full object-cover"
-                />
+                <img src={promoConfig.popupImageUrl} alt={promoConfig.popupTitle} className="w-full h-full object-cover" />
               </div>
             )}
 
             <h2 className="text-lg font-black text-white">{promoConfig.popupTitle}</h2>
-            <p className="text-xs text-zinc-300 mt-2 leading-relaxed">
-              {promoConfig.popupDescription}
-            </p>
+            <p className="text-xs text-zinc-300 mt-2 leading-relaxed">{promoConfig.popupDescription}</p>
 
             <button
               onClick={() => setShowPromoPopup(false)}
@@ -281,11 +276,7 @@ export default function ClientMenuPage({ params }: PageProps) {
             </button>
 
             <div className="w-full h-48 rounded-2xl overflow-hidden mb-4 bg-zinc-800">
-              <img
-                src={selectedProduct.imageUrl}
-                alt={selectedProduct.name}
-                className="w-full h-full object-cover"
-              />
+              <img src={selectedProduct.imageUrl} alt={selectedProduct.name} className="w-full h-full object-cover" />
             </div>
 
             <div className="flex items-center gap-2">
@@ -296,9 +287,7 @@ export default function ClientMenuPage({ params }: PageProps) {
                 </span>
               )}
             </div>
-            <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
-              {selectedProduct.description}
-            </p>
+            <p className="text-xs text-zinc-400 mt-1 leading-relaxed">{selectedProduct.description}</p>
 
             <div className="flex items-baseline justify-between mt-4 pt-4 border-t border-zinc-800">
               <div className="flex items-baseline gap-2">
