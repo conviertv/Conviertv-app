@@ -9,16 +9,16 @@ function newId(): string {
   return 'id-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
 }
 
-const TENANT_COLS = `
+// Lista pura de columnas con alias camelCase (SIN "FROM tabla")
+const TENANT_SELECT_COLS = `
   id, license_key as "licenseKey", slug, business_name as "businessName",
   logo_url as "logoUrl", owner_email as "ownerEmail", phone, currency,
   license_status as "licenseStatus", trial_ends_at as "trialEndsAt",
   license_expires_at as "licenseExpiresAt", max_screens as "maxScreens",
   max_banners as "maxBanners", is_premium_enabled as "isPremiumEnabled",
-  total_qr_scans as "totalQrScans", admin_pin as "adminPin", created_at as "createdAt"
-FROM tenants`;
+  total_qr_scans as "totalQrScans", admin_pin as "adminPin", created_at as "createdAt"`;
 
-const SCREEN_COLS = `
+const SCREEN_SELECT_COLS = `
   id, tenant_id as "tenantId", screen_name as "screenName",
   pairing_code as "pairingCode", is_paired as "isPaired",
   paired_at as "pairedAt", device_label as "deviceLabel",
@@ -28,35 +28,29 @@ const SCREEN_COLS = `
   live_pip_interval_minutes as "livePipIntervalMinutes",
   live_pip_duration_seconds as "livePipDurationSeconds",
   qr_enabled as "qrEnabled", ticker_enabled as "tickerEnabled",
-  ticker_text as "tickerText", last_ping_at as "lastPingAt"
-FROM screens`;
+  ticker_text as "tickerText", last_ping_at as "lastPingAt"`;
 
-const CATEGORY_COLS = `
+const CATEGORY_SELECT_COLS = `
   id, tenant_id as "tenantId", name, sort_order as "sortOrder",
-  time_start as "timeStart", time_end as "timeEnd", is_active as "isActive"
-FROM categories`;
+  time_start as "timeStart", time_end as "timeEnd", is_active as "isActive"`;
 
-const PRODUCT_COLS = `
+const PRODUCT_SELECT_COLS = `
   id, tenant_id as "tenantId", category_id as "categoryId",
   name, description, price::float as price, original_price::float as "originalPrice",
   badge, image_url as "imageUrl", is_available as "isAvailable",
   is_featured as "isFeatured", is_monthly_promo as "isMonthlyPromo",
-  views_count as "viewsCount", sort_order as "sortOrder", updated_at as "updatedAt"
-FROM products`;
+  views_count as "viewsCount", sort_order as "sortOrder", updated_at as "updatedAt"`;
 
-const BANNER_COLS = `
+const BANNER_SELECT_COLS = `
   id, tenant_id as "tenantId", title, image_url as "imageUrl",
-  orientation, is_active as "isActive", sort_order as "sortOrder"
-FROM promo_banners`;
+  orientation, is_active as "isActive", sort_order as "sortOrder"`;
 
-const MOBILE_PROMO_COLS = `
+const MOBILE_PROMO_SELECT_COLS = `
   id, tenant_id as "tenantId", popup_enabled as "popupEnabled",
   popup_title as "popupTitle", popup_description as "popupDescription",
-  popup_image_url as "popupImageUrl", popup_button_text as "popupButtonText"
-FROM mobile_promo_configs`;
+  popup_image_url as "popupImageUrl", popup_button_text as "popupButtonText"`;
 
 // Builds SET clause for dynamic PATCH queries
-// colMap: { camelKey: 'snake_col' }
 function buildSet(
   fields: Record<string, unknown>,
   colMap: Record<string, string>,
@@ -76,16 +70,16 @@ function buildSet(
 // ─── Tenants ─────────────────────────────────────────────────────────────────
 
 export async function getAllTenants(): Promise<Tenant[]> {
-  return queryDb<Tenant>(`SELECT ${TENANT_COLS}`);
+  return queryDb<Tenant>(`SELECT ${TENANT_SELECT_COLS} FROM tenants`);
 }
 
 export async function getTenantBySlug(slug: string): Promise<Tenant | null> {
-  const rows = await queryDb<Tenant>(`SELECT ${TENANT_COLS} WHERE slug = $1`, [slug]);
+  const rows = await queryDb<Tenant>(`SELECT ${TENANT_SELECT_COLS} FROM tenants WHERE slug = $1`, [slug]);
   return rows[0] ?? null;
 }
 
 export async function getTenantById(id: string): Promise<Tenant | null> {
-  const rows = await queryDb<Tenant>(`SELECT ${TENANT_COLS} WHERE id = $1`, [id]);
+  const rows = await queryDb<Tenant>(`SELECT ${TENANT_SELECT_COLS} FROM tenants WHERE id = $1`, [id]);
   return rows[0] ?? null;
 }
 
@@ -99,7 +93,7 @@ export async function createTenant(
       license_status, trial_ends_at, license_expires_at, max_screens, max_banners,
       is_premium_enabled, admin_pin
     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
-    RETURNING ${TENANT_COLS}`,
+    RETURNING ${TENANT_SELECT_COLS}`,
     [
       id, data.licenseKey, data.slug, data.businessName, data.logoUrl ?? null,
       data.ownerEmail, data.phone ?? null, data.currency ?? null,
@@ -138,7 +132,7 @@ export async function updateTenant(
   values.push(id);
   const rows = await queryDb<Tenant>(
     `UPDATE tenants SET ${setClauses.join(', ')} WHERE id = $${nextIndex}
-     RETURNING ${TENANT_COLS}`,
+     RETURNING ${TENANT_SELECT_COLS}`,
     values,
   );
   return rows[0] ?? null;
@@ -147,11 +141,11 @@ export async function updateTenant(
 // ─── Screens ─────────────────────────────────────────────────────────────────
 
 export async function getScreensByTenant(tenantId: string): Promise<Screen[]> {
-  return queryDb<Screen>(`SELECT ${SCREEN_COLS} WHERE tenant_id = $1`, [tenantId]);
+  return queryDb<Screen>(`SELECT ${SCREEN_SELECT_COLS} FROM screens WHERE tenant_id = $1`, [tenantId]);
 }
 
 export async function getScreenById(id: string): Promise<Screen | null> {
-  const rows = await queryDb<Screen>(`SELECT ${SCREEN_COLS} WHERE id = $1`, [id]);
+  const rows = await queryDb<Screen>(`SELECT ${SCREEN_SELECT_COLS} FROM screens WHERE id = $1`, [id]);
   return rows[0] ?? null;
 }
 
@@ -166,7 +160,7 @@ export async function createScreen(
       live_pip_interval_minutes, live_pip_duration_seconds,
       qr_enabled, ticker_enabled, ticker_text
     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
-    RETURNING ${SCREEN_COLS}`,
+    RETURNING ${SCREEN_SELECT_COLS}`,
     [
       id, data.tenantId, data.screenName, data.pairingCode, data.isPaired,
       data.displayMode, data.orientation, data.carouselIntervalSeconds,
@@ -206,7 +200,7 @@ export async function updateScreen(
   values.push(id);
   const rows = await queryDb<Screen>(
     `UPDATE screens SET ${setClauses.join(', ')} WHERE id = $${nextIndex}
-     RETURNING ${SCREEN_COLS}`,
+     RETURNING ${SCREEN_SELECT_COLS}`,
     values,
   );
   return rows[0] ?? null;
@@ -217,7 +211,6 @@ export async function deleteScreen(id: string): Promise<void> {
 }
 
 // Empareja una TV física con un screen usando su pairing_code
-// Verifica que el tenant no haya excedido su límite de pantallas
 export async function pairScreenByCode(
   pairingCode: string,
   tenantId: string,
@@ -225,7 +218,7 @@ export async function pairScreenByCode(
 ): Promise<{ screen: Screen | null; error?: string }> {
   // 1. Buscar el screen por código y tenant
   const rows = await queryDb<Screen>(
-    `SELECT ${SCREEN_COLS} WHERE pairing_code = $1 AND tenant_id = $2`,
+    `SELECT ${SCREEN_SELECT_COLS} FROM screens WHERE pairing_code = $1 AND tenant_id = $2`,
     [pairingCode, tenantId],
   );
   const screen = rows[0] ?? null;
@@ -249,7 +242,7 @@ export async function pairScreenByCode(
   // 3. Marcar como emparejada
   const updated = await queryDb<Screen>(
     `UPDATE screens SET is_paired = true, paired_at = NOW(), device_label = $2
-     WHERE id = $1 RETURNING ${SCREEN_COLS}`,
+     WHERE id = $1 RETURNING ${SCREEN_SELECT_COLS}`,
     [screen.id, deviceLabel ?? screen.screenName],
   );
   return { screen: updated[0] ?? null };
@@ -259,7 +252,7 @@ export async function pairScreenByCode(
 export async function unpairScreen(screenId: string): Promise<Screen | null> {
   const rows = await queryDb<Screen>(
     `UPDATE screens SET is_paired = false, paired_at = NULL, device_label = NULL
-     WHERE id = $1 RETURNING ${SCREEN_COLS}`,
+     WHERE id = $1 RETURNING ${SCREEN_SELECT_COLS}`,
     [screenId],
   );
   return rows[0] ?? null;
@@ -276,12 +269,11 @@ export async function verifyAdminPin(slug: string, pin: string): Promise<{ tenan
   return { tenantId: tenant.id };
 }
 
-
 // ─── Categories ──────────────────────────────────────────────────────────────
 
 export async function getCategoriesByTenant(tenantId: string): Promise<Category[]> {
   return queryDb<Category>(
-    `SELECT ${CATEGORY_COLS} WHERE tenant_id = $1 ORDER BY sort_order ASC`,
+    `SELECT ${CATEGORY_SELECT_COLS} FROM categories WHERE tenant_id = $1 ORDER BY sort_order ASC`,
     [tenantId],
   );
 }
@@ -291,7 +283,7 @@ export async function createCategory(data: Omit<Category, 'id'>): Promise<Catego
   const rows = await queryDb<Category>(
     `INSERT INTO categories (id, tenant_id, name, sort_order, time_start, time_end, is_active)
      VALUES ($1,$2,$3,$4,$5,$6,$7)
-     RETURNING ${CATEGORY_COLS}`,
+     RETURNING ${CATEGORY_SELECT_COLS}`,
     [id, data.tenantId, data.name, data.sortOrder, data.timeStart ?? null, data.timeEnd ?? null, data.isActive ?? true],
   );
   return rows[0];
@@ -312,13 +304,13 @@ export async function updateCategory(
 ): Promise<Category | null> {
   const { setClauses, values, nextIndex } = buildSet(fields as Record<string, unknown>, CATEGORY_COL_MAP);
   if (setClauses.length === 0) {
-    const rows = await queryDb<Category>(`SELECT ${CATEGORY_COLS} WHERE id = $1`, [id]);
+    const rows = await queryDb<Category>(`SELECT ${CATEGORY_SELECT_COLS} FROM categories WHERE id = $1`, [id]);
     return rows[0] ?? null;
   }
   values.push(id);
   const rows = await queryDb<Category>(
     `UPDATE categories SET ${setClauses.join(', ')} WHERE id = $${nextIndex}
-     RETURNING ${CATEGORY_COLS}`,
+     RETURNING ${CATEGORY_SELECT_COLS}`,
     values,
   );
   return rows[0] ?? null;
@@ -332,13 +324,13 @@ export async function deleteCategory(id: string): Promise<void> {
 
 export async function getProductsByTenant(tenantId: string): Promise<Product[]> {
   return queryDb<Product>(
-    `SELECT ${PRODUCT_COLS} WHERE tenant_id = $1 ORDER BY sort_order ASC`,
+    `SELECT ${PRODUCT_SELECT_COLS} FROM products WHERE tenant_id = $1 ORDER BY sort_order ASC`,
     [tenantId],
   );
 }
 
 export async function getProductById(id: string): Promise<Product | null> {
-  const rows = await queryDb<Product>(`SELECT ${PRODUCT_COLS} WHERE id = $1`, [id]);
+  const rows = await queryDb<Product>(`SELECT ${PRODUCT_SELECT_COLS} FROM products WHERE id = $1`, [id]);
   return rows[0] ?? null;
 }
 
@@ -351,7 +343,7 @@ export async function createProduct(
       id, tenant_id, category_id, name, description, price, original_price,
       badge, image_url, is_available, is_featured, is_monthly_promo, sort_order
     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
-    RETURNING ${PRODUCT_COLS}`,
+    RETURNING ${PRODUCT_SELECT_COLS}`,
     [
       id, data.tenantId, data.categoryId, data.name, data.description,
       data.price, data.originalPrice ?? null, data.badge ?? null,
@@ -388,7 +380,7 @@ export async function updateProduct(
   values.push(id);
   const rows = await queryDb<Product>(
     `UPDATE products SET ${setClauses.join(', ')} WHERE id = $${nextIndex}
-     RETURNING ${PRODUCT_COLS}`,
+     RETURNING ${PRODUCT_SELECT_COLS}`,
     values,
   );
   return rows[0] ?? null;
@@ -409,7 +401,7 @@ export async function incrementProductViews(id: string): Promise<void> {
 
 export async function getBannersByTenant(tenantId: string): Promise<PromoBanner[]> {
   return queryDb<PromoBanner>(
-    `SELECT ${BANNER_COLS} WHERE tenant_id = $1 ORDER BY sort_order ASC`,
+    `SELECT ${BANNER_SELECT_COLS} FROM promo_banners WHERE tenant_id = $1 ORDER BY sort_order ASC`,
     [tenantId],
   );
 }
@@ -419,7 +411,7 @@ export async function createBanner(data: Omit<PromoBanner, 'id'>): Promise<Promo
   const rows = await queryDb<PromoBanner>(
     `INSERT INTO promo_banners (id, tenant_id, title, image_url, orientation, is_active, sort_order)
      VALUES ($1,$2,$3,$4,$5,$6,$7)
-     RETURNING ${BANNER_COLS}`,
+     RETURNING ${BANNER_SELECT_COLS}`,
     [id, data.tenantId, data.title ?? null, data.imageUrl, data.orientation, data.isActive, data.sortOrder],
   );
   return rows[0];
@@ -440,13 +432,13 @@ export async function updateBanner(
 ): Promise<PromoBanner | null> {
   const { setClauses, values, nextIndex } = buildSet(fields as Record<string, unknown>, BANNER_COL_MAP);
   if (setClauses.length === 0) {
-    const rows = await queryDb<PromoBanner>(`SELECT ${BANNER_COLS} WHERE id = $1`, [id]);
+    const rows = await queryDb<PromoBanner>(`SELECT ${BANNER_SELECT_COLS} FROM promo_banners WHERE id = $1`, [id]);
     return rows[0] ?? null;
   }
   values.push(id);
   const rows = await queryDb<PromoBanner>(
     `UPDATE promo_banners SET ${setClauses.join(', ')} WHERE id = $${nextIndex}
-     RETURNING ${BANNER_COLS}`,
+     RETURNING ${BANNER_SELECT_COLS}`,
     values,
   );
   return rows[0] ?? null;
@@ -460,7 +452,7 @@ export async function deleteBanner(id: string): Promise<void> {
 
 export async function getMobilePromo(tenantId: string): Promise<MobilePromoConfig | null> {
   const rows = await queryDb<MobilePromoConfig>(
-    `SELECT ${MOBILE_PROMO_COLS} WHERE tenant_id = $1`,
+    `SELECT ${MOBILE_PROMO_SELECT_COLS} FROM mobile_promo_configs WHERE tenant_id = $1`,
     [tenantId],
   );
   return rows[0] ?? null;
@@ -483,14 +475,12 @@ export async function upsertMobilePromo(
 
   const updatePart = setClauses.length > 0
     ? `DO UPDATE SET ${setClauses.map((c) => {
-        // re-index for the ON CONFLICT branch (after id=$1, tenant_id=$2)
         const match = c.match(/^(\S+) = \$(\d+)$/);
         if (!match) return c;
         return `${match[1]} = EXCLUDED.${match[1]}`;
       }).join(', ')}`
     : 'DO NOTHING';
 
-  // Build full upsert with initial defaults for INSERT
   const rows = await queryDb<MobilePromoConfig>(
     `INSERT INTO mobile_promo_configs (
       id, tenant_id, popup_enabled, popup_title, popup_description, popup_image_url, popup_button_text
@@ -502,7 +492,7 @@ export async function upsertMobilePromo(
       COALESCE($7, '')
     )
     ON CONFLICT (tenant_id) ${updatePart}
-    RETURNING ${MOBILE_PROMO_COLS}`,
+    RETURNING ${MOBILE_PROMO_SELECT_COLS}`,
     [
       id,
       tenantId,
