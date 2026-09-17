@@ -97,14 +97,15 @@ export async function createTenant(
     `INSERT INTO tenants (
       id, license_key, slug, business_name, logo_url, owner_email, phone, currency,
       license_status, trial_ends_at, license_expires_at, max_screens, max_banners,
-      is_premium_enabled
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+      is_premium_enabled, admin_pin
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
     RETURNING ${TENANT_COLS}`,
     [
       id, data.licenseKey, data.slug, data.businessName, data.logoUrl ?? null,
       data.ownerEmail, data.phone ?? null, data.currency ?? null,
       data.licenseStatus, data.trialEndsAt, data.licenseExpiresAt ?? null,
       data.maxScreens, data.maxBanners, data.isPremiumEnabled,
+      data.adminPin ?? '000000',
     ],
   );
   return rows[0];

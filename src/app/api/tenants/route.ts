@@ -1,7 +1,15 @@
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from 'next/server';
-import { getAllTenants, getTenantBySlug, createTenant } from '@/lib/db/queries';
+import {
+  getAllTenants,
+  getTenantBySlug,
+  createTenant,
+  createScreen,
+  createCategory,
+  createProduct,
+  upsertMobilePromo,
+} from '@/lib/db/queries';
 
 export async function GET(req: NextRequest) {
   try {
@@ -22,7 +30,87 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const tenant = await createTenant(body);
+
+    // Validar slug duplicado
+    if (body.slug) {
+      const existing = await getTenantBySlug(body.slug);
+      if (existing) {
+        return NextResponse.json({ error: `El slug '${body.slug}' ya está en uso. Elige otro.` }, { status: 400 });
+      }
+    }
+
+    // 1. Crear tenant
+    const tenant = await createTenant({
+      licenseKey: body.licenseKey || `LCN-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+      slug: body.slug,
+      businessName: body.businessName,
+      logoUrl: body.logoUrl || null,
+      ownerEmail: body.ownerEmail,
+      phone: body.phone || null,
+      currency: body.currency || 'MXN',
+      licenseStatus: body.licenseStatus || 'active',
+      trialEndsAt: body.trialEndsAt || new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
+      licenseExpiresAt: body.licenseExpiresAt || new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+      maxScreens: body.maxScreens || 3,
+      maxBanners: body.maxBanners || 10,
+      isPremiumEnabled: body.isPremiumEnabled ?? true,
+      adminPin: body.adminPin || '123456',
+    });
+
+    // 2. Crear las 3 pantallas base con sus códigos únicos
+    const slotNames = ['Mostrador', 'Terraza / Bar', 'Comedor / Entrada'];
+    for (let i = 0; i < 3; i++) {
+      const randomCode = `TV-${Math.floor(1000 + Math.random() * 9000)}`;
+      await createScreen({
+        tenantId: tenant.id,
+        screenName: `Pantalla ${i + 1} - ${slotNames[i]}`,
+        pairingCode: randomCode,
+        isPaired: false,
+        displayMode: 'super',
+        orientation: 'landscape',
+        carouselIntervalSeconds: 8,
+        liveVideoUrl: '',
+        loopVideoUrl: '',
+        livePipIntervalMinutes: 3,
+        livePipDurationSeconds: 15,
+        qrEnabled: true,
+        tickerEnabled: true,
+        tickerText: `¡Bienvenidos a ${tenant.businessName}! Pregunta por nuestras promociones del día.`,
+      });
+    }
+
+    // 3. Crear una categoría inicial de bienvenida
+    const category = await createCategory({
+      tenantId: tenant.id,
+      name: 'Especialidades',
+      sortOrder: 1,
+      isActive: true,
+    });
+
+    // 4. Crear un producto de muestra para que no esté vacía la pantalla
+    await createProduct({
+      tenantId: tenant.id,
+      categoryId: category.id,
+      name: 'Combo Especial de la Casa',
+      description: 'Platillo destacado con bebida incluida. ¡Pruébalo hoy!',
+      price: 149.00,
+      originalPrice: 189.00,
+      badge: 'POPULAR',
+      imageUrl: 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?w=600&auto=format&fit=crop&q=80',
+      isAvailable: true,
+      isFeatured: true,
+      isMonthlyPromo: false,
+      sortOrder: 1,
+    });
+
+    // 5. Configuración inicial del popup móvil
+    await upsertMobilePromo(tenant.id, {
+      popupEnabled: true,
+      popupTitle: `¡Bienvenido a ${tenant.businessName}!`,
+      popupDescription: 'Escanea, ordena y disfruta nuestras promociones exclusivas.',
+      popupButtonText: 'Ver Carta',
+    });
+
     return NextResponse.json(tenant, { status: 201 });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);

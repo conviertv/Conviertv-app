@@ -14,11 +14,120 @@ import {
   Smartphone,
   QrCode,
   Calendar,
+  Plus,
+  Lock,
+  Key,
+  Copy,
+  Check,
+  RefreshCw,
+  X,
 } from 'lucide-react';
 import Link from 'next/link';
 
 export default function SuperAdminPage() {
   const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [copiedPin, setCopiedPin] = useState<string | null>(null);
+
+  // Modal para crear nuevo negocio
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [createError, setCreateError] = useState('');
+
+  const [form, setForm] = useState({
+    businessName: '',
+    slug: '',
+    ownerEmail: '',
+    phone: '',
+    adminPin: '',
+    licenseStatus: 'active' as 'active' | 'trial',
+    isPremiumEnabled: true,
+  });
+
+  const generateRandomPin = () => {
+    const random = Math.floor(100000 + Math.random() * 900000).toString();
+    setForm((prev) => ({ ...prev, adminPin: random }));
+  };
+
+  const handleNameChange = (name: string) => {
+    // Generar slug automáticamente a partir del nombre
+    const autoSlug = name
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9\s-]/g, '')
+      .trim()
+      .replace(/\s+/g, '-');
+
+    setForm((prev) => ({
+      ...prev,
+      businessName: name,
+      slug: prev.slug === '' || prev.slug === autoSlug.slice(0, -1) ? autoSlug : prev.slug,
+    }));
+  };
+
+  const handleOpenCreateModal = () => {
+    setCreateError('');
+    setForm({
+      businessName: '',
+      slug: '',
+      ownerEmail: '',
+      phone: '',
+      adminPin: Math.floor(100000 + Math.random() * 900000).toString(),
+      licenseStatus: 'active',
+      isPremiumEnabled: true,
+    });
+    setIsCreateModalOpen(true);
+  };
+
+  const handleCreateTenant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.businessName.trim() || !form.slug.trim()) {
+      setCreateError('Nombre y Slug son requeridos');
+      return;
+    }
+    if (!form.adminPin || form.adminPin.length !== 6) {
+      setCreateError('El PIN debe tener exactamente 6 dígitos numéricos');
+      return;
+    }
+
+    setIsSubmitting(true);
+    setCreateError('');
+
+    try {
+      const res = await fetch('/api/tenants', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          businessName: form.businessName.trim(),
+          slug: form.slug.trim().toLowerCase(),
+          ownerEmail: form.ownerEmail.trim() || `contacto@${form.slug.trim()}.com`,
+          phone: form.phone.trim() || null,
+          adminPin: form.adminPin,
+          licenseStatus: form.licenseStatus,
+          isPremiumEnabled: form.isPremiumEnabled,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setCreateError(data.error || 'Error al crear el negocio');
+      } else {
+        setIsCreateModalOpen(false);
+        await loadData();
+        alert(`¡Negocio "${data.businessName}" creado exitosamente!\n\nURL Admin: /admin/${data.slug}\nPIN de Acceso: ${data.adminPin}`);
+      }
+    } catch {
+      setCreateError('Error de conexión con el servidor');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleCopyPin = (pin: string) => {
+    navigator.clipboard.writeText(pin);
+    setCopiedPin(pin);
+    setTimeout(() => setCopiedPin(null), 2000);
+  };
 
   const loadData = async () => {
     try {
@@ -94,6 +203,12 @@ export default function SuperAdminPage() {
 
         <div className="flex items-center gap-3">
           <button
+            onClick={handleOpenCreateModal}
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black transition shadow-lg shadow-amber-500/20 active:scale-95"
+          >
+            <Plus className="w-4 h-4" /> Nuevo Negocio
+          </button>
+          <button
             onClick={handleResetDefaults}
             className="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white text-xs font-bold border border-zinc-700 transition"
             title="Recargar datos demo"
@@ -112,6 +227,12 @@ export default function SuperAdminPage() {
           <h2 className="text-lg font-black text-white flex items-center gap-2">
             <Building className="w-5 h-5 text-amber-400" /> Clientes y Sucursales ({tenants.length})
           </h2>
+          <button
+            onClick={handleOpenCreateModal}
+            className="sm:hidden flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 text-zinc-950 text-xs font-black"
+          >
+            <Plus className="w-4 h-4" /> Crear
+          </button>
         </div>
 
         <div className="space-y-4">
@@ -135,12 +256,32 @@ export default function SuperAdminPage() {
                     </span>
                   </div>
                   <p className="text-xs text-zinc-400 mt-1">
-                    Slug: <code className="text-amber-400 font-mono">/tv/{t.slug}</code> • Email:{' '}
+                    Slug: <code className="text-amber-400 font-mono">/{t.slug}</code> • Email:{' '}
                     <span className="text-zinc-300">{t.ownerEmail}</span>
                   </p>
-                  <p className="text-xs font-mono text-zinc-500 mt-0.5">
-                    Clave de Licencia: <span className="text-zinc-300">{t.licenseKey}</span>
-                  </p>
+                  <div className="flex items-center gap-3 mt-1">
+                    <p className="text-xs font-mono text-zinc-500">
+                      Licencia: <span className="text-zinc-400">{t.licenseKey}</span>
+                    </p>
+                    <div className="flex items-center gap-1 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-md">
+                      <Lock className="w-3 h-3 text-amber-400" />
+                      <span className="text-[11px] font-mono font-black text-amber-400">
+                        PIN: {t.adminPin || '123456'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyPin(t.adminPin || '123456')}
+                        className="ml-1 text-zinc-400 hover:text-amber-400 transition"
+                        title="Copiar PIN"
+                      >
+                        {copiedPin === (t.adminPin || '123456') ? (
+                          <Check className="w-3 h-3 text-emerald-400" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
@@ -239,6 +380,165 @@ export default function SuperAdminPage() {
           ))}
         </div>
       </main>
+
+      {/* MODAL: DAR DE ALTA NUEVO NEGOCIO */}
+      {isCreateModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-150">
+          <div className="bg-zinc-900 border border-zinc-700/80 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 overflow-y-auto max-h-[90vh]">
+            <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-2xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                  <Plus className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-white">Dar de Alta Nuevo Negocio</h3>
+                  <p className="text-[11px] text-zinc-400">Crea la cuenta, asigna el PIN y genera sus 3 pantallas</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsCreateModalOpen(false)}
+                className="p-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateTenant} className="space-y-4">
+              {createError && (
+                <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs font-bold">
+                  {createError}
+                </div>
+              )}
+
+              {/* Nombre del Negocio */}
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-zinc-300">Nombre del Negocio / Restaurante *</label>
+                <input
+                  type="text"
+                  required
+                  value={form.businessName}
+                  onChange={(e) => handleNameChange(e.target.value)}
+                  placeholder="Ej: Cafetería San Ángel"
+                  className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-amber-400 transition"
+                />
+              </div>
+
+              {/* Slug / URL Identificador */}
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-zinc-300">Slug de URL (identificador único) *</label>
+                <div className="flex items-center bg-zinc-950 border border-zinc-700 rounded-xl px-3.5 py-2 focus-within:border-amber-400 transition">
+                  <span className="text-xs text-zinc-500 select-none mr-1">/</span>
+                  <input
+                    type="text"
+                    required
+                    value={form.slug}
+                    onChange={(e) => setForm({ ...form, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })}
+                    placeholder="cafeteria-san-angel"
+                    className="w-full bg-transparent text-xs text-amber-400 font-mono focus:outline-none"
+                  />
+                </div>
+                <p className="text-[10px] text-zinc-500">
+                  URLs generadas: <span className="text-zinc-400">/admin/{form.slug || '...'}</span> y <span className="text-zinc-400">/tv/{form.slug || '...'}</span>
+                </p>
+              </div>
+
+              {/* PIN de Acceso (6 dígitos) */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-zinc-300 flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 text-amber-400" /> PIN de Acceso Admin (6 dígitos) *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={generateRandomPin}
+                    className="text-[10px] text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1"
+                  >
+                    <RefreshCw className="w-3 h-3" /> Generar al azar
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  maxLength={6}
+                  required
+                  value={form.adminPin}
+                  onChange={(e) => setForm({ ...form, adminPin: e.target.value.replace(/\D/g, '') })}
+                  placeholder="123456"
+                  className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold tracking-widest text-amber-400 focus:outline-none focus:border-amber-400 text-center transition"
+                />
+              </div>
+
+              {/* Email del Dueño */}
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-zinc-300">Email de Contacto del Dueño</label>
+                <input
+                  type="email"
+                  value={form.ownerEmail}
+                  onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })}
+                  placeholder="contacto@restaurante.com"
+                  className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-amber-400 transition"
+                />
+              </div>
+
+              {/* Teléfono */}
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-zinc-300">Teléfono / WhatsApp</label>
+                <input
+                  type="tel"
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  placeholder="+52 55 1234 5678"
+                  className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-amber-400 transition"
+                />
+              </div>
+
+              {/* Estado de Licencia */}
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, licenseStatus: 'active' })}
+                  className={`p-2.5 rounded-xl border text-xs font-bold transition flex flex-col items-center gap-1 ${
+                    form.licenseStatus === 'active'
+                      ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400'
+                      : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:border-zinc-700'
+                  }`}
+                >
+                  <span>Licencia Anual ($1,500)</span>
+                  <span className="text-[10px] opacity-70">365 días activos</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, licenseStatus: 'trial' })}
+                  className={`p-2.5 rounded-xl border text-xs font-bold transition flex flex-col items-center gap-1 ${
+                    form.licenseStatus === 'trial'
+                      ? 'bg-amber-500/20 border-amber-500/50 text-amber-400'
+                      : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:border-zinc-700'
+                  }`}
+                >
+                  <span>Periodo de Prueba</span>
+                  <span className="text-[10px] opacity-70">14 días gratis</span>
+                </button>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => setIsCreateModalOpen(false)}
+                  className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-bold transition"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-zinc-950 text-xs font-black transition shadow-lg shadow-amber-500/20 flex items-center gap-1.5"
+                >
+                  {isSubmitting ? 'Creando Negocio...' : 'Crear Negocio'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
