@@ -15,12 +15,14 @@ const TENANT_COLS = `
   license_status as "licenseStatus", trial_ends_at as "trialEndsAt",
   license_expires_at as "licenseExpiresAt", max_screens as "maxScreens",
   max_banners as "maxBanners", is_premium_enabled as "isPremiumEnabled",
-  total_qr_scans as "totalQrScans", created_at as "createdAt"
+  total_qr_scans as "totalQrScans", admin_pin as "adminPin", created_at as "createdAt"
 FROM tenants`;
 
 const SCREEN_COLS = `
   id, tenant_id as "tenantId", screen_name as "screenName",
-  pairing_code as "pairingCode", is_paired as "isPaired", display_mode as "displayMode",
+  pairing_code as "pairingCode", is_paired as "isPaired",
+  paired_at as "pairedAt", device_label as "deviceLabel",
+  display_mode as "displayMode",
   orientation, carousel_interval_seconds as "carouselIntervalSeconds",
   live_video_url as "liveVideoUrl", loop_video_url as "loopVideoUrl",
   live_pip_interval_minutes as "livePipIntervalMinutes",
@@ -123,6 +125,7 @@ const TENANT_COL_MAP: Record<string, string> = {
   maxBanners: 'max_banners',
   isPremiumEnabled: 'is_premium_enabled',
   totalQrScans: 'total_qr_scans',
+  adminPin: 'admin_pin',
 };
 
 export async function updateTenant(
@@ -179,6 +182,8 @@ const SCREEN_COL_MAP: Record<string, string> = {
   screenName: 'screen_name',
   pairingCode: 'pairing_code',
   isPaired: 'is_paired',
+  pairedAt: 'paired_at',
+  deviceLabel: 'device_label',
   displayMode: 'display_mode',
   orientation: 'orientation',
   carouselIntervalSeconds: 'carousel_interval_seconds',
@@ -209,6 +214,67 @@ export async function updateScreen(
 export async function deleteScreen(id: string): Promise<void> {
   await queryDb(`DELETE FROM screens WHERE id = $1`, [id]);
 }
+
+// Empareja una TV física con un screen usando su pairing_code
+// Verifica que el tenant no haya excedido su límite de pantallas
+export async function pairScreenByCode(
+  pairingCode: string,
+  tenantId: string,
+  deviceLabel?: string,
+): Promise<{ screen: Screen | null; error?: string }> {
+  // 1. Buscar el screen por código y tenant
+  const rows = await queryDb<Screen>(
+    `SELECT ${SCREEN_COLS} WHERE pairing_code = $1 AND tenant_id = $2`,
+    [pairingCode, tenantId],
+  );
+  const screen = rows[0] ?? null;
+  if (!screen) return { screen: null, error: 'Código inválido o no pertenece a esta cuenta' };
+  if (screen.isPaired) return { screen: null, error: 'Esta pantalla ya está emparejada con otro dispositivo' };
+
+  // 2. Contar pantallas ya emparejadas vs límite
+  const tenantRows = await queryDb<{ maxScreens: number; pairedCount: number }>(
+    `SELECT t.max_screens as "maxScreens", COUNT(s.id) FILTER (WHERE s.is_paired = true) as "pairedCount"
+     FROM tenants t
+     LEFT JOIN screens s ON s.tenant_id = t.id
+     WHERE t.id = $1
+     GROUP BY t.max_screens`,
+    [tenantId],
+  );
+  const { maxScreens, pairedCount } = tenantRows[0] ?? { maxScreens: 0, pairedCount: 0 };
+  if (Number(pairedCount) >= maxScreens) {
+    return { screen: null, error: `Límite de ${maxScreens} pantallas alcanzado. Contacta soporte para ampliar tu plan.` };
+  }
+
+  // 3. Marcar como emparejada
+  const updated = await queryDb<Screen>(
+    `UPDATE screens SET is_paired = true, paired_at = NOW(), device_label = $2
+     WHERE id = $1 RETURNING ${SCREEN_COLS}`,
+    [screen.id, deviceLabel ?? screen.screenName],
+  );
+  return { screen: updated[0] ?? null };
+}
+
+// Desempareja una TV (libera el slot para volver a usarse)
+export async function unpairScreen(screenId: string): Promise<Screen | null> {
+  const rows = await queryDb<Screen>(
+    `UPDATE screens SET is_paired = false, paired_at = NULL, device_label = NULL
+     WHERE id = $1 RETURNING ${SCREEN_COLS}`,
+    [screenId],
+  );
+  return rows[0] ?? null;
+}
+
+// Verifica PIN del admin de un tenant
+export async function verifyAdminPin(slug: string, pin: string): Promise<{ tenantId: string } | null> {
+  const rows = await queryDb<{ id: string; adminPin: string }>(
+    `SELECT id, admin_pin as "adminPin" FROM tenants WHERE slug = $1`,
+    [slug],
+  );
+  const tenant = rows[0];
+  if (!tenant || tenant.adminPin !== pin) return null;
+  return { tenantId: tenant.id };
+}
+
 
 // ─── Categories ──────────────────────────────────────────────────────────────
 

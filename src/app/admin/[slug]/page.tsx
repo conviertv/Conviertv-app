@@ -41,6 +41,9 @@ import {
   ChevronDown,
   Pencil,
   X,
+  Copy,
+  Unlink,
+  Check,
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -299,7 +302,153 @@ export default async function AdminSlugPage({ params }: { params: Promise<{ slug
   return <AdminSlugClient slug={slug} />;
 }
 
+// ─── Pantalla de PIN ─────────────────────────────────────────────────────────
+
+function PinGate({ slug, onAuthenticated }: { slug: string; onAuthenticated: () => void }) {
+  const [pin, setPin] = React.useState('');
+  const [error, setError] = React.useState('');
+  const [loading, setLoading] = React.useState(false);
+
+  const handleDigit = (d: string) => {
+    if (pin.length < 6) {
+      const next = pin + d;
+      setPin(next);
+      setError('');
+      if (next.length === 6) submitPin(next);
+    }
+  };
+
+  const handleBackspace = () => setPin((p) => p.slice(0, -1));
+
+  const submitPin = async (value: string) => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await fetch('/api/auth/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug, pin: value }),
+      });
+      if (res.ok) {
+        onAuthenticated();
+      } else {
+        const data = await res.json();
+        setError(data.error ?? 'PIN incorrecto');
+        setPin('');
+      }
+    } catch {
+      setError('Error de conexión. Intenta de nuevo.');
+      setPin('');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const digits = ['1','2','3','4','5','6','7','8','9','','0','⌫'];
+
+  return (
+    <div className="min-h-screen bg-zinc-950 flex items-center justify-center px-4">
+      <div className="w-full max-w-xs">
+        <div className="flex flex-col items-center mb-8 gap-3">
+          <div className="w-16 h-16 rounded-3xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center">
+            <Lock className="w-8 h-8 text-amber-400" />
+          </div>
+          <div className="text-center">
+            <h1 className="text-xl font-black text-white">Panel Admin</h1>
+            <p className="text-xs text-zinc-500 mt-1">Ingresa tu PIN de 6 dígitos</p>
+          </div>
+        </div>
+
+        <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 shadow-2xl space-y-6">
+          {/* Indicadores de dígitos */}
+          <div className="flex justify-center gap-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div
+                key={i}
+                className={`w-10 h-10 rounded-2xl border-2 flex items-center justify-center text-lg font-black transition-all ${
+                  i < pin.length
+                    ? 'border-amber-500 bg-amber-500/20 text-amber-400'
+                    : 'border-zinc-700 bg-zinc-950 text-zinc-600'
+                }`}
+              >
+                {i < pin.length ? '●' : '○'}
+              </div>
+            ))}
+          </div>
+
+          {/* Error */}
+          {error && (
+            <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2 text-center">
+              {error}
+            </p>
+          )}
+
+          {/* Teclado numérico */}
+          <div className="grid grid-cols-3 gap-3">
+            {digits.map((d, i) => (
+              <button
+                key={i}
+                disabled={loading || d === ''}
+                onClick={() => {
+                  if (d === '⌫') handleBackspace();
+                  else if (d !== '') handleDigit(d);
+                }}
+                className={`h-14 rounded-2xl font-black text-xl transition active:scale-95 ${
+                  d === ''
+                    ? 'invisible'
+                    : d === '⌫'
+                    ? 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-base'
+                    : 'bg-zinc-800 hover:bg-zinc-700 text-white'
+                } disabled:opacity-40`}
+              >
+                {loading && d !== '⌫' && d !== '' ? '' : d}
+              </button>
+            ))}
+          </div>
+
+          {loading && (
+            <p className="text-center text-xs text-amber-400 animate-pulse">Verificando...</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Componente principal Admin ───────────────────────────────────────────────
+
 function AdminSlugClient({ slug }: { slug: string }) {
+  const [authenticated, setAuthenticated] = React.useState(false);
+  const [authChecked, setAuthChecked] = React.useState(false);
+
+  // Verificar sesión existente al cargar (evita mostrar PIN si ya autenticó)
+  React.useEffect(() => {
+    fetch(`/api/auth/admin?slug=${slug}`, { method: 'HEAD' })
+      .then((res) => {
+        if (res.ok) setAuthenticated(true);
+      })
+      .catch(() => {})
+      .finally(() => setAuthChecked(true));
+  }, [slug]);
+
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen bg-zinc-950 flex items-center justify-center">
+        <div className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (!authenticated) {
+    return <PinGate slug={slug} onAuthenticated={() => setAuthenticated(true)} />;
+  }
+
+  return <AdminDashboard slug={slug} />;
+}
+
+// ─── Dashboard real (solo se monta cuando está autenticado) ──────────────────
+
+function AdminDashboard({ slug }: { slug: string }) {
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [activeTenantId, setActiveTenantId] = useState<string>('');
   const [screens, setScreens] = useState<Screen[]>([]);
@@ -650,6 +799,33 @@ function AdminSlugClient({ slug }: { slug: string }) {
     });
     await loadData();
     triggerFeedback('Pantalla renombrada');
+  };
+
+  // Estado para feedback de copiado de código
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  const handleCopyCode = (code: string) => {
+    navigator.clipboard.writeText(code);
+    setCopiedCode(code);
+    triggerFeedback(`Código ${code} copiado`);
+    setTimeout(() => setCopiedCode(null), 2500);
+  };
+
+  // Desemparejar pantalla
+  const handleUnpairScreen = async (screenId: string) => {
+    if (!confirm('¿Desvincular esta pantalla? La TV volverá a solicitar el código para mostrar contenido.')) return;
+    try {
+      const res = await fetch(`/api/screens/${screenId}/unpair?slug=${slug}`, { method: 'DELETE' });
+      if (res.ok) {
+        await loadData();
+        triggerFeedback('Pantalla desvinculada');
+      } else {
+        const data = await res.json();
+        alert(data.error || 'No se pudo desvincular la pantalla');
+      }
+    } catch {
+      alert('Error de conexión al desvincular');
+    }
   };
 
   // Eliminar pantalla confirmada
@@ -1241,10 +1417,21 @@ function AdminSlugClient({ slug }: { slug: string }) {
                       <p className={`text-xs font-bold truncate ${isSelected ? 'text-white' : 'text-zinc-300'}`}>
                         {sc.screenName}
                       </p>
-                      <p className="text-[10px] text-zinc-500 font-mono mt-0.5">PIN: {sc.pairingCode}</p>
+                      <div className="flex items-center justify-between mt-1">
+                        <span className="text-[10px] text-zinc-400 font-mono font-bold bg-black/40 px-1.5 py-0.5 rounded border border-white/[0.06]">
+                          {sc.pairingCode}
+                        </span>
+                        <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
+                          sc.isPaired
+                            ? 'text-emerald-400 bg-emerald-500/10'
+                            : 'text-amber-400 bg-amber-500/10'
+                        }`}>
+                          {sc.isPaired ? 'Vinculada' : 'Sin vincular'}
+                        </span>
+                      </div>
                       <div className="flex items-center gap-1 mt-1.5">
-                        <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                        <span className="text-[10px] text-emerald-400 font-medium capitalize">{sc.displayMode}</span>
+                        <div className={`w-1.5 h-1.5 rounded-full ${sc.isPaired ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+                        <span className="text-[10px] text-zinc-400 font-medium capitalize">{sc.displayMode}</span>
                       </div>
                     </button>
                   );
@@ -1335,13 +1522,19 @@ function AdminSlugClient({ slug }: { slug: string }) {
                     onSave={(name) => handleRenameScreen(currentScreen.id, name)}
                   />
                   <p className="text-xs text-zinc-400 mt-0.5">
-                    PIN de Vinculación: <span className="font-mono text-amber-400 font-bold">{currentScreen.pairingCode}</span>
+                    Modo: <span className="text-amber-400 font-bold uppercase">{currentScreen.displayMode}</span>
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <div className="flex items-center gap-1.5 text-xs text-emerald-400 font-bold bg-emerald-500/10 px-3 py-1.5 rounded-2xl border border-emerald-500/20">
-                    <div className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" /> Sincronizada
-                  </div>
+                  {currentScreen.isPaired ? (
+                    <div className="flex items-center gap-1.5 text-xs text-emerald-400 font-bold bg-emerald-500/10 px-3 py-1.5 rounded-2xl border border-emerald-500/20">
+                      <div className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" /> Vinculada
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 text-xs text-amber-400 font-bold bg-amber-500/10 px-3 py-1.5 rounded-2xl border border-amber-500/20">
+                      <div className="w-2 h-2 rounded-full bg-amber-400" /> Esperando TV
+                    </div>
+                  )}
                   {screens.length > 1 && (
                     <button
                       type="button"
@@ -1351,6 +1544,51 @@ function AdminSlugClient({ slug }: { slug: string }) {
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
+                  )}
+                </div>
+              </div>
+
+              {/* CÓDIGO DE EMPAREJAMIENTO / VINCULACIÓN */}
+              <div className="p-4 rounded-2xl bg-black/40 border border-amber-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400">
+                    Código de Emparejamiento Smart TV
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-2xl font-black text-amber-400 font-mono tracking-wider">
+                      {currentScreen.pairingCode}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyCode(currentScreen.pairingCode)}
+                      className="p-1.5 rounded-lg bg-white/[0.08] hover:bg-amber-500/20 text-zinc-300 hover:text-amber-400 transition"
+                      title="Copiar código"
+                    >
+                      {copiedCode === currentScreen.pairingCode ? (
+                        <Check className="w-4 h-4 text-emerald-400" />
+                      ) : (
+                        <Copy className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-zinc-500 leading-snug">
+                    Ingresa este código en tu Smart TV al abrir <code className="text-zinc-300">/tv/{slug}</code>
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {currentScreen.isPaired ? (
+                    <button
+                      type="button"
+                      onClick={() => handleUnpairScreen(currentScreen.id)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-rose-500/15 border border-white/[0.08] hover:border-rose-500/30 text-zinc-300 hover:text-rose-400 text-xs font-bold transition active:scale-95"
+                    >
+                      <Unlink className="w-3.5 h-3.5" /> Desvincular TV
+                    </button>
+                  ) : (
+                    <span className="text-[11px] text-amber-400 font-semibold bg-amber-500/10 px-2.5 py-1 rounded-lg border border-amber-500/20">
+                      Listo para enlazar
+                    </span>
                   )}
                 </div>
               </div>

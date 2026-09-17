@@ -1,6 +1,7 @@
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
+import { pairScreenByCode, getTenantBySlug } from '@/lib/db/queries';
 import { queryDb } from '@/lib/db/client';
 
 interface PairRow {
@@ -24,6 +25,8 @@ interface PairRow {
   tenant_name: string;
 }
 
+// GET /api/screens/pair?code=XXXXX
+// Consulta sin auth — la TV usa esto para verificar que el código existe
 export async function GET(req: NextRequest) {
   try {
     const code = req.nextUrl.searchParams.get('code');
@@ -64,6 +67,45 @@ export async function GET(req: NextRequest) {
     };
 
     return NextResponse.json({ screen, tenant });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+// POST /api/screens/pair
+// body: { pairingCode: string; slug: string; deviceLabel?: string }
+// Requiere cookie de sesión admin activa para el slug
+export async function POST(req: NextRequest) {
+  try {
+    const { pairingCode, slug, deviceLabel } = await req.json();
+    if (!pairingCode || !slug) {
+      return NextResponse.json({ error: 'pairingCode y slug son requeridos' }, { status: 400 });
+    }
+
+    // Verificar sesión admin activa para este slug
+    const sessionCookie = req.cookies.get(`ptv_admin_${slug}`);
+    if (!sessionCookie || sessionCookie.value !== 'ok') {
+      return NextResponse.json({ error: 'No autorizado. Inicia sesión primero.' }, { status: 401 });
+    }
+
+    // Obtener tenantId desde el slug
+    const tenant = await getTenantBySlug(slug);
+    if (!tenant) {
+      return NextResponse.json({ error: 'Negocio no encontrado' }, { status: 404 });
+    }
+
+    const result = await pairScreenByCode(
+      pairingCode.toUpperCase(),
+      tenant.id,
+      deviceLabel,
+    );
+
+    if (result.error) {
+      return NextResponse.json({ error: result.error }, { status: 400 });
+    }
+
+    return NextResponse.json({ screen: result.screen }, { status: 200 });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     return NextResponse.json({ error: message }, { status: 500 });

@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS tenants (
     max_banners INT DEFAULT 10,
     is_premium_enabled BOOLEAN DEFAULT FALSE,
     total_qr_scans INT DEFAULT 0,
+    admin_pin VARCHAR(6) NOT NULL DEFAULT '000000',
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -30,7 +31,9 @@ CREATE TABLE IF NOT EXISTS screens (
     tenant_id VARCHAR(64) NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
     screen_name VARCHAR(150) NOT NULL,
     pairing_code VARCHAR(20) NOT NULL,
-    is_paired BOOLEAN DEFAULT TRUE,
+    is_paired BOOLEAN DEFAULT FALSE,
+    paired_at TIMESTAMPTZ,
+    device_label VARCHAR(100),
     display_mode VARCHAR(20) DEFAULT 'super',
     orientation VARCHAR(20) DEFAULT 'landscape',
     carousel_interval_seconds INT DEFAULT 8,

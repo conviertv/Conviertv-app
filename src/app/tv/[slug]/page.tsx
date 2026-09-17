@@ -43,16 +43,164 @@ function isYouTubeUrl(url?: string): boolean {
   return url.includes('youtube.com') || url.includes('youtu.be');
 }
 
+// ─── Pantalla de emparejamiento ───────────────────────────────────────────────
+
+function PairingScreen({ slug, onPaired }: { slug: string; onPaired: (screenId: string) => void }) {
+  const [code, setCode] = React.useState('');
+  const [error, setError] = React.useState('');
+  const [loading, setLoading] = React.useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = code.trim().toUpperCase();
+    if (!trimmed) return;
+    setLoading(true);
+    setError('');
+    try {
+      const res = await fetch('/api/screens/activate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pairingCode: trimmed, slug }),
+      });
+      const data = await res.json();
+      if (res.ok && data.screen) {
+        localStorage.setItem(`ptv_assigned_screen_${slug}`, data.screen.id);
+        onPaired(data.screen.id);
+      } else {
+        setError(data.error ?? 'Error al emparejar. Intenta de nuevo.');
+      }
+    } catch {
+      setError('Sin conexión. Verifica que la TV esté conectada a internet.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen w-full bg-zinc-950 flex items-center justify-center select-none">
+      {/* Fondo con textura sutil */}
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-zinc-900 via-zinc-950 to-black" />
+
+      <div className="relative z-10 flex flex-col items-center gap-10 px-8 max-w-2xl w-full">
+        {/* Ícono animado */}
+        <div className="relative">
+          <div className="w-32 h-32 rounded-[2.5rem] bg-amber-500/10 border-2 border-amber-500/30 flex items-center justify-center shadow-2xl shadow-amber-500/10">
+            <Tv className="w-16 h-16 text-amber-400" />
+          </div>
+          <div className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-amber-500 border-4 border-zinc-950 animate-pulse" />
+        </div>
+
+        {/* Texto */}
+        <div className="text-center space-y-3">
+          <h1 className="text-4xl font-black text-white tracking-tight">
+            Vincular Pantalla
+          </h1>
+          <p className="text-zinc-400 text-lg leading-relaxed">
+            Ingresa el código de emparejamiento que aparece en tu{' '}
+            <span className="text-amber-400 font-bold">Panel Admin</span>
+          </p>
+        </div>
+
+        {/* Formulario */}
+        <form onSubmit={handleSubmit} className="w-full max-w-sm space-y-4">
+          <div className="space-y-2">
+            <input
+              type="text"
+              value={code}
+              onChange={(e) => { setCode(e.target.value.toUpperCase()); setError(''); }}
+              placeholder="Ej: TV-A1B2"
+              maxLength={20}
+              autoFocus
+              className="w-full bg-zinc-900 border-2 border-zinc-700 focus:border-amber-500 rounded-2xl px-6 py-4 text-white text-2xl font-black text-center tracking-widest placeholder-zinc-600 focus:outline-none transition"
+            />
+            {error && (
+              <div className="flex items-start gap-2 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3">
+                <AlertTriangle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
+                <p className="text-sm text-red-400 leading-snug">{error}</p>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading || !code.trim()}
+            className="w-full py-4 rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-zinc-950 font-black text-xl transition shadow-lg shadow-amber-500/20 active:scale-95"
+          >
+            {loading ? 'Vinculando...' : 'Vincular TV'}
+          </button>
+        </form>
+
+        {/* Instrucciones */}
+        <div className="w-full max-w-sm bg-zinc-900/60 border border-zinc-800 rounded-2xl p-5 space-y-3">
+          <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider">¿Cómo obtener el código?</p>
+          <div className="space-y-2">
+            {[
+              'Abre tu app Admin en el celular',
+              'Ve a la sección "Pantallas"',
+              'Copia el código de la pantalla que deseas vincular',
+            ].map((step, i) => (
+              <div key={i} className="flex items-center gap-3">
+                <div className="w-6 h-6 rounded-full bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 text-xs font-black flex-shrink-0">
+                  {i + 1}
+                </div>
+                <p className="text-sm text-zinc-300">{step}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <p className="text-xs text-zinc-600">
+          {slug && <span className="font-mono text-zinc-500">{slug}</span>}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// ─── Gate: verifica localStorage → muestra pairing o contenido ────────────────
+
 export default function TvPage({ params }: PageProps) {
   const [slug, setSlug] = React.useState('');
+  const [pairedScreenId, setPairedScreenId] = React.useState<string | null>(null);
+  const [checking, setChecking] = React.useState(true);
 
   React.useEffect(() => {
-    params.then((p) => setSlug(p.slug));
+    params.then((p) => {
+      setSlug(p.slug);
+      const stored = localStorage.getItem(`ptv_assigned_screen_${p.slug}`);
+      setPairedScreenId(stored);
+      setChecking(false);
+    });
   }, [params]);
+
+  if (checking || !slug) {
+    return (
+      <div className="min-h-screen bg-zinc-950 flex items-center justify-center">
+        <Tv className="w-12 h-12 text-amber-500 animate-pulse" />
+      </div>
+    );
+  }
+
+  if (!pairedScreenId) {
+    return (
+      <PairingScreen
+        slug={slug}
+        onPaired={(id) => setPairedScreenId(id)}
+      />
+    );
+  }
+
+  return <TvContent slug={slug} screenId={pairedScreenId} />;
+}
+
+// ─── Contenido real de la TV ──────────────────────────────────────────────────
+
+function TvContent({ slug, screenId }: { slug: string; screenId: string }) {
+
 
   const [tenant, setTenant] = useState<Tenant | null>(null);
   const [screens, setScreens] = useState<Screen[]>([]);
-  const [selectedScreenId, setSelectedScreenId] = useState<string>('');
+  const [selectedScreenId, setSelectedScreenId] = useState<string>(screenId);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [banners, setBanners] = useState<PromoBanner[]>([]);
@@ -95,14 +243,8 @@ export default function TvPage({ params }: PageProps) {
       if (screensRes.ok) {
         const scList: Screen[] = await screensRes.json();
         setScreens(scList);
-        if (scList.length > 0) {
-          const savedScreenId = localStorage.getItem(`ptv_assigned_screen_${slug}`);
-          if (savedScreenId && scList.some((s) => s.id === savedScreenId)) {
-            setSelectedScreenId(savedScreenId);
-          } else {
-            setSelectedScreenId((prev) => (prev && scList.some((s) => s.id === prev) ? prev : scList[0].id));
-          }
-        }
+        // Mantener el screenId emparejado si sigue en la lista
+        setSelectedScreenId((prev) => (scList.some((s) => s.id === prev) ? prev : scList[0]?.id ?? prev));
       }
 
       if (productsRes.ok) setProducts(await productsRes.json());
@@ -115,22 +257,15 @@ export default function TvPage({ params }: PageProps) {
     }
   }, [slug]);
 
-  // Asignar pantalla específica a esta TV (UI state local — tiene sentido en localStorage)
-  const handleSelectScreen = (screenId: string) => {
-    setSelectedScreenId(screenId);
-    localStorage.setItem(`ptv_assigned_screen_${slug}`, screenId);
+  // Asignar pantalla específica a esta TV (UI state local)
+  const handleSelectScreen = (id: string) => {
+    setSelectedScreenId(id);
+    localStorage.setItem(`ptv_assigned_screen_${slug}`, id);
   };
 
   useEffect(() => {
     if (!slug) return;
     setOrigin(window.location.origin);
-    // Checar parámetro URL ?screen=
-    const urlParams = new URLSearchParams(window.location.search);
-    const queryScreen = urlParams.get('screen');
-    if (queryScreen) {
-      setSelectedScreenId(queryScreen);
-      localStorage.setItem(`ptv_assigned_screen_${slug}`, queryScreen);
-    }
     loadData();
     // Polling cada 30 segundos
     const pollInterval = setInterval(loadData, 30000);
@@ -139,6 +274,7 @@ export default function TvPage({ params }: PageProps) {
 
   // Pantalla activa seleccionada
   const screen = screens.find((s) => s.id === selectedScreenId) || screens[0] || null;
+
 
   // Auto-ocultar barra de control en Smart TV tras 3.5 segundos de inactividad
   useEffect(() => {

@@ -20,6 +20,7 @@ export interface Tenant {
   maxBanners: number;
   isPremiumEnabled: boolean; // Habilita CADENA y REPRODUCTOR
   totalQrScans: number;
+  adminPin: string;          // PIN de 6 dígitos para acceso al panel admin
   createdAt: string;
 }
 
@@ -28,6 +29,8 @@ export interface Screen {
   tenantId: string;
   pairingCode: string;
   isPaired: boolean;
+  pairedAt?: string;         // Fecha en que se emparejó la TV
+  deviceLabel?: string;      // Nombre del dispositivo: "TV Sala Principal"
   screenName: string;
   displayMode: DisplayMode;
   orientation: ScreenOrientation;
