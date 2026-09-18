@@ -35,7 +35,16 @@ export async function GET() {
       ALTER TABLE screens ALTER COLUMN is_paired SET DEFAULT FALSE;
     `);
 
-    // 4. Actualizar PIN del tenant demo si existe
+    // 4. Agregar columnas de fusión multipantalla (Díptico / Tríptico)
+    await client.query(`
+      ALTER TABLE screens
+        ADD COLUMN IF NOT EXISTS fusion_group_id VARCHAR(64),
+        ADD COLUMN IF NOT EXISTS fusion_role VARCHAR(30) DEFAULT 'independent',
+        ADD COLUMN IF NOT EXISTS fusion_layout VARCHAR(30) DEFAULT 'complementary',
+        ADD COLUMN IF NOT EXISTS assigned_category_id VARCHAR(64);
+    `);
+
+    // 5. Actualizar PIN del tenant demo si existe
     await client.query(`
       UPDATE tenants SET admin_pin = '123456' WHERE slug = 'tacos-el-guero' AND admin_pin = '000000';
     `);

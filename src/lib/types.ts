@@ -4,6 +4,16 @@ export type DisplayMode = 'super' | 'banners' | 'cadena' | 'reproductor';
 
 export type ScreenOrientation = 'landscape' | 'portrait';
 
+export type FusionRole =
+  | 'independent'
+  | 'duo_left'
+  | 'duo_right'
+  | 'trio_left'
+  | 'trio_center'
+  | 'trio_right';
+
+export type FusionLayout = 'panoramic' | 'complementary' | 'category_split';
+
 export interface Tenant {
   id: string;
   licenseKey: string;
@@ -43,6 +53,10 @@ export interface Screen {
   tickerEnabled: boolean;
   tickerText: string;
   lastPingAt: string;
+  fusionGroupId?: string | null;
+  fusionRole?: FusionRole;
+  fusionLayout?: FusionLayout;
+  assignedCategoryId?: string | null;
 }
 
 export interface Category {

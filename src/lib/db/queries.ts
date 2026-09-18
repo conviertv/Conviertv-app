@@ -28,7 +28,9 @@ const SCREEN_SELECT_COLS = `
   live_pip_interval_minutes as "livePipIntervalMinutes",
   live_pip_duration_seconds as "livePipDurationSeconds",
   qr_enabled as "qrEnabled", ticker_enabled as "tickerEnabled",
-  ticker_text as "tickerText", last_ping_at as "lastPingAt"`;
+  ticker_text as "tickerText", last_ping_at as "lastPingAt",
+  fusion_group_id as "fusionGroupId", fusion_role as "fusionRole",
+  fusion_layout as "fusionLayout", assigned_category_id as "assignedCategoryId"`;
 
 const CATEGORY_SELECT_COLS = `
   id, tenant_id as "tenantId", name, sort_order as "sortOrder",
@@ -141,7 +143,7 @@ export async function updateTenant(
 // ─── Screens ─────────────────────────────────────────────────────────────────
 
 export async function getScreensByTenant(tenantId: string): Promise<Screen[]> {
-  return queryDb<Screen>(`SELECT ${SCREEN_SELECT_COLS} FROM screens WHERE tenant_id = $1`, [tenantId]);
+  return queryDb<Screen>(`SELECT ${SCREEN_SELECT_COLS} FROM screens WHERE tenant_id = $1 ORDER BY id ASC`, [tenantId]);
 }
 
 export async function getScreenById(id: string): Promise<Screen | null> {
@@ -158,8 +160,9 @@ export async function createScreen(
       id, tenant_id, screen_name, pairing_code, is_paired, display_mode, orientation,
       carousel_interval_seconds, live_video_url, loop_video_url,
       live_pip_interval_minutes, live_pip_duration_seconds,
-      qr_enabled, ticker_enabled, ticker_text
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+      qr_enabled, ticker_enabled, ticker_text,
+      fusion_group_id, fusion_role, fusion_layout, assigned_category_id
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
     RETURNING ${SCREEN_SELECT_COLS}`,
     [
       id, data.tenantId, data.screenName, data.pairingCode, data.isPaired,
@@ -167,6 +170,8 @@ export async function createScreen(
       data.liveVideoUrl ?? null, data.loopVideoUrl ?? null,
       data.livePipIntervalMinutes, data.livePipDurationSeconds,
       data.qrEnabled, data.tickerEnabled, data.tickerText,
+      data.fusionGroupId ?? null, data.fusionRole ?? 'independent',
+      data.fusionLayout ?? 'complementary', data.assignedCategoryId ?? null,
     ],
   );
   return rows[0];
@@ -189,6 +194,10 @@ const SCREEN_COL_MAP: Record<string, string> = {
   qrEnabled: 'qr_enabled',
   tickerEnabled: 'ticker_enabled',
   tickerText: 'ticker_text',
+  fusionGroupId: 'fusion_group_id',
+  fusionRole: 'fusion_role',
+  fusionLayout: 'fusion_layout',
+  assignedCategoryId: 'assigned_category_id',
 };
 
 export async function updateScreen(
@@ -204,6 +213,45 @@ export async function updateScreen(
     values,
   );
   return rows[0] ?? null;
+}
+
+export async function fuseScreens(
+  tenantId: string,
+  screenIds: string[],
+  layout: 'panoramic' | 'complementary' | 'category_split' = 'complementary',
+): Promise<Screen[]> {
+  const groupId = 'group-' + Date.now();
+  const count = screenIds.length;
+  
+  for (let i = 0; i < count; i++) {
+    const sId = screenIds[i];
+    let role = 'independent';
+    if (count === 2) {
+      role = i === 0 ? 'duo_left' : 'duo_right';
+    } else if (count === 3) {
+      role = i === 0 ? 'trio_left' : i === 1 ? 'trio_center' : 'trio_right';
+    }
+    await queryDb(
+      `UPDATE screens 
+       SET fusion_group_id = $1, fusion_role = $2, fusion_layout = $3 
+       WHERE id = $4 AND tenant_id = $5`,
+      [groupId, role, layout, sId, tenantId]
+    );
+  }
+  return getScreensByTenant(tenantId);
+}
+
+export async function dissolveFusion(
+  tenantId: string,
+  fusionGroupId: string,
+): Promise<Screen[]> {
+  await queryDb(
+    `UPDATE screens 
+     SET fusion_group_id = NULL, fusion_role = 'independent' 
+     WHERE fusion_group_id = $1 AND tenant_id = $2`,
+    [fusionGroupId, tenantId]
+  );
+  return getScreensByTenant(tenantId);
 }
 
 export async function deleteScreen(id: string): Promise<void> {

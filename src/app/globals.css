@@ -1,8 +1,38 @@
 @import "tailwindcss";
 
+@variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  --admin-page-bg: #f8fafc;
+  --admin-card-bg: #ffffff;
+  --admin-well-bg: #f8fafc;
+  --admin-header-bg: rgba(255, 255, 255, 0.96);
+  --admin-border: #e2e8f0;
+  --admin-border-strong: #cbd5e1;
+  --admin-text-main: #0f172a;
+  --admin-text-sub: #334155;
+  --admin-text-muted: #64748b;
+  --admin-input-bg: #ffffff;
+  --admin-input-border: #cbd5e1;
+}
+
+html.dark,
+[data-theme="dark"] {
+  --background: #09090b;
+  --foreground: #ededed;
+  --admin-page-bg: #0e1015;
+  --admin-card-bg: #181a24;
+  --admin-well-bg: #12141c;
+  --admin-header-bg: rgba(20, 22, 31, 0.95);
+  --admin-border: rgba(255, 255, 255, 0.08);
+  --admin-border-strong: rgba(255, 255, 255, 0.14);
+  --admin-text-main: #ffffff;
+  --admin-text-sub: #e2e8f0;
+  --admin-text-muted: #a1a1aa;
+  --admin-input-bg: #12141c;
+  --admin-input-border: rgba(255, 255, 255, 0.08);
 }
 
 @theme inline {
@@ -12,17 +42,246 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* ========================================================================= */
+/* MODO CLARO COMPLETO Y ROBUSTO PARA PANELES DE ADMINISTRACIÓN Y SUPERADMIN  */
+/* ========================================================================= */
+
+/* Contenedor general en modo claro */
+html.light .admin-theme,
+[data-theme="light"] .admin-theme {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+html.light .admin-theme .bg-zinc-950,
+html.light .admin-theme .bg-\[\#0e1015\],
+[data-theme="light"] .admin-theme .bg-zinc-950,
+[data-theme="light"] .admin-theme .bg-\[\#0e1015\] {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+/* Encabezados y barras de navegación */
+html.light .admin-theme header,
+html.light .admin-theme nav.fixed.bottom-0,
+html.light .admin-theme .bg-zinc-900.border-b,
+html.light .admin-theme .bg-\[\#14161f\],
+html.light .admin-theme .bg-\[\#14161f\]\/95,
+[data-theme="light"] .admin-theme header,
+[data-theme="light"] .admin-theme nav.fixed.bottom-0,
+[data-theme="light"] .admin-theme .bg-zinc-900.border-b,
+[data-theme="light"] .admin-theme .bg-\[\#14161f\],
+[data-theme="light"] .admin-theme .bg-\[\#14161f\]\/95 {
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05) !important;
+}
+
+/* Tarjetas principales (Tenant cards, módulos, secciones) */
+html.light .admin-theme .bg-zinc-900,
+html.light .admin-theme .bg-zinc-900\/90,
+html.light .admin-theme .bg-zinc-900\/95,
+html.light .admin-theme .bg-\[\#181a24\],
+html.light .admin-theme .bg-\[\#181a24\]\/50,
+[data-theme="light"] .admin-theme .bg-zinc-900,
+[data-theme="light"] .admin-theme .bg-zinc-900\/90,
+[data-theme="light"] .admin-theme .bg-zinc-900\/95,
+[data-theme="light"] .admin-theme .bg-\[\#181a24\],
+[data-theme="light"] .admin-theme .bg-\[\#181a24\]\/50 {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.06), 0 1px 2px -1px rgba(0, 0, 0, 0.04) !important;
+}
+
+/* Sub-tarjetas internas y pozos (wells) */
+html.light .admin-theme .bg-zinc-900 .bg-zinc-950,
+html.light .admin-theme .bg-zinc-900 .bg-zinc-900,
+html.light .admin-theme .bg-\[\#181a24\] .bg-\[\#12141c\],
+html.light .admin-theme .bg-\[\#12141c\],
+[data-theme="light"] .admin-theme .bg-zinc-900 .bg-zinc-950,
+[data-theme="light"] .admin-theme .bg-zinc-900 .bg-zinc-900,
+[data-theme="light"] .admin-theme .bg-\[\#181a24\] .bg-\[\#12141c\],
+[data-theme="light"] .admin-theme .bg-\[\#12141c\] {
+  background-color: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+}
+
+/* Botones secundarios y píldoras */
+html.light .admin-theme .bg-zinc-800,
+html.light .admin-theme .bg-zinc-800\/80,
+html.light .admin-theme .bg-white\/\[0\.06\],
+html.light .admin-theme .bg-white\/\[0\.08\],
+[data-theme="light"] .admin-theme .bg-zinc-800,
+[data-theme="light"] .admin-theme .bg-zinc-800\/80,
+[data-theme="light"] .admin-theme .bg-white\/\[0\.06\],
+[data-theme="light"] .admin-theme .bg-white\/\[0\.08\] {
+  background-color: #f1f5f9 !important;
+  border-color: #e2e8f0 !important;
+  color: #334155 !important;
+}
+
+html.light .admin-theme .hover\:bg-zinc-700:hover,
+html.light .admin-theme .hover\:bg-white\/\[0\.12\]:hover,
+html.light .admin-theme .hover\:bg-white\/\[0\.14\]:hover,
+[data-theme="light"] .admin-theme .hover\:bg-zinc-700:hover,
+[data-theme="light"] .admin-theme .hover\:bg-white\/\[0\.12\]:hover,
+[data-theme="light"] .admin-theme .hover\:bg-white\/\[0\.14\]:hover {
+  background-color: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+/* Bordes en modo claro */
+html.light .admin-theme .border-zinc-800,
+html.light .admin-theme .border-zinc-800\/90,
+html.light .admin-theme .border-zinc-800\/80,
+html.light .admin-theme .border-zinc-700,
+html.light .admin-theme .border-white\/\[0\.06\],
+html.light .admin-theme .border-white\/\[0\.08\],
+html.light .admin-theme .border-white\/\[0\.1\],
+html.light .admin-theme .border-white\/\[0\.12\],
+[data-theme="light"] .admin-theme .border-zinc-800,
+[data-theme="light"] .admin-theme .border-zinc-800\/90,
+[data-theme="light"] .admin-theme .border-zinc-800\/80,
+[data-theme="light"] .admin-theme .border-zinc-700,
+[data-theme="light"] .admin-theme .border-white\/\[0\.06\],
+[data-theme="light"] .admin-theme .border-white\/\[0\.08\],
+[data-theme="light"] .admin-theme .border-white\/\[0\.1\],
+[data-theme="light"] .admin-theme .border-white\/\[0\.12\] {
+  border-color: #e2e8f0 !important;
+}
+
+/* Tipografía de alto contraste */
+html.light .admin-theme .text-white,
+html.light .admin-theme .text-zinc-100,
+html.light .admin-theme .text-zinc-200,
+[data-theme="light"] .admin-theme .text-white,
+[data-theme="light"] .admin-theme .text-zinc-100,
+[data-theme="light"] .admin-theme .text-zinc-200 {
+  color: #0f172a !important;
+}
+
+html.light .admin-theme .text-zinc-300,
+html.light .admin-theme .text-zinc-400,
+[data-theme="light"] .admin-theme .text-zinc-300,
+[data-theme="light"] .admin-theme .text-zinc-400 {
+  color: #475569 !important;
+}
+
+html.light .admin-theme .text-zinc-500,
+html.light .admin-theme .text-zinc-600,
+[data-theme="light"] .admin-theme .text-zinc-500,
+[data-theme="light"] .admin-theme .text-zinc-600 {
+  color: #64748b !important;
+}
+
+/* Colores semánticos legibles en fondo blanco */
+html.light .admin-theme .text-amber-400,
+[data-theme="light"] .admin-theme .text-amber-400 {
+  color: #b45309 !important;
+}
+
+html.light .admin-theme .text-emerald-400,
+[data-theme="light"] .admin-theme .text-emerald-400 {
+  color: #047857 !important;
+}
+
+html.light .admin-theme .text-rose-400,
+[data-theme="light"] .admin-theme .text-rose-400 {
+  color: #b91c1c !important;
+}
+
+/* Badges con fondo pastel de alto contraste */
+html.light .admin-theme .bg-amber-500\/10,
+html.light .admin-theme .bg-amber-500\/15,
+html.light .admin-theme .bg-amber-500\/20,
+[data-theme="light"] .admin-theme .bg-amber-500\/10,
+[data-theme="light"] .admin-theme .bg-amber-500\/15,
+[data-theme="light"] .admin-theme .bg-amber-500\/20 {
+  background-color: #fef3c7 !important;
+  border-color: #fde68a !important;
+  color: #92400e !important;
+}
+
+html.light .admin-theme .bg-emerald-500\/10,
+[data-theme="light"] .admin-theme .bg-emerald-500\/10 {
+  background-color: #d1fae5 !important;
+  border-color: #a7f3d0 !important;
+  color: #065f46 !important;
+}
+
+html.light .admin-theme .bg-rose-500\/10,
+html.light .admin-theme .bg-rose-500\/15,
+[data-theme="light"] .admin-theme .bg-rose-500\/10,
+[data-theme="light"] .admin-theme .bg-rose-500\/15 {
+  background-color: #ffe4e6 !important;
+  border-color: #fecdd3 !important;
+  color: #9f1239 !important;
+}
+
+/* Formularios: inputs, selects y textareas */
+html.light .admin-theme input:not([type="checkbox"]):not([type="radio"]),
+html.light .admin-theme textarea,
+html.light .admin-theme select,
+[data-theme="light"] .admin-theme input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="light"] .admin-theme textarea,
+[data-theme="light"] .admin-theme select {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+html.light .admin-theme input::placeholder,
+html.light .admin-theme textarea::placeholder,
+[data-theme="light"] .admin-theme input::placeholder,
+[data-theme="light"] .admin-theme textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+/* Modales */
+html.light .admin-theme .fixed.inset-0.bg-black\/75,
+html.light .admin-theme .fixed.inset-0.bg-black\/80,
+html.light .admin-theme .fixed.inset-0.bg-black\/85,
+[data-theme="light"] .admin-theme .fixed.inset-0.bg-black\/75,
+[data-theme="light"] .admin-theme .fixed.inset-0.bg-black\/80,
+[data-theme="light"] .admin-theme .fixed.inset-0.bg-black\/85 {
+  background-color: rgba(15, 23, 42, 0.5) !important;
+  backdrop-filter: blur(8px) !important;
+}
+
+html.light .admin-theme .fixed.inset-0 .bg-zinc-900,
+html.light .admin-theme .fixed.inset-0 .bg-\[\#181a24\],
+[data-theme="light"] .admin-theme .fixed.inset-0 .bg-zinc-900,
+[data-theme="light"] .admin-theme .fixed.inset-0 .bg-\[\#181a24\] {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25) !important;
+}
+
+/* Excepciones de botones de acción primarios (mantener colores vivos) */
+html.light .admin-theme .bg-amber-500,
+[data-theme="light"] .admin-theme .bg-amber-500 {
+  background-color: #f59e0b !important;
+  color: #09090b !important;
+}
+
+html.light .admin-theme .bg-emerald-600,
+[data-theme="light"] .admin-theme .bg-emerald-600 {
+  background-color: #059669 !important;
+  color: #ffffff !important;
+}
+
+html.light .admin-theme .bg-rose-500,
+[data-theme="light"] .admin-theme .bg-rose-500 {
+  background-color: #ef4444 !important;
+  color: #ffffff !important;
 }
 
 @keyframes marquee {

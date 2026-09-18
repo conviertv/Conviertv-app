@@ -10,6 +10,7 @@ import {
   MobilePromoConfig,
   DisplayMode,
   ScreenOrientation,
+  FusionLayout,
 } from '@/lib/types';
 import {
   Store as StoreIcon,
@@ -46,6 +47,8 @@ import {
   Check,
 } from 'lucide-react';
 import Link from 'next/link';
+import { ThemeToggle } from '@/lib/theme';
+import { MediaUpload } from '@/components/MediaUpload';
 
 // Convierte cualquier formato de URL de YouTube al formato embed requerido por iframes
 function toYouTubeEmbed(url: string): string {
@@ -227,6 +230,126 @@ function IntervalInput({
       onKeyDown={(e) => e.key === 'Enter' && commit()}
       className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
     />
+  );
+}
+
+// Componente de Vista Previa a Escala Proporcional (Smart TV 1080p)
+function ScaledTvPreview({
+  slug,
+  screen,
+}: {
+  slug: string;
+  screen?: Screen | null;
+}) {
+  const containerRef = React.useRef<HTMLDivElement>(null);
+  const [scale, setScale] = React.useState(0.3);
+  const [containerHeight, setContainerHeight] = React.useState<number>(340);
+  const [refreshKey, setRefreshKey] = React.useState(0);
+
+  const isPortrait = screen?.orientation === 'portrait';
+  const baseWidth = isPortrait ? 1080 : 1920;
+  const baseHeight = isPortrait ? 1920 : 1080;
+
+  const updateScale = React.useCallback(() => {
+    if (containerRef.current) {
+      const width = containerRef.current.clientWidth;
+      if (width > 0) {
+        const calculatedScale = width / baseWidth;
+        setScale(calculatedScale);
+        setContainerHeight(Math.round(width * (baseHeight / baseWidth)));
+      }
+    }
+  }, [baseWidth, baseHeight]);
+
+  React.useEffect(() => {
+    updateScale();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateScale) : null;
+    if (containerRef.current && ro) {
+      ro.observe(containerRef.current);
+    }
+    window.addEventListener('resize', updateScale);
+    return () => {
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', updateScale);
+    };
+  }, [updateScale]);
+
+  const previewUrl = `/tv/${slug}?screenId=${screen?.id || ''}&preview=true&v=${refreshKey}`;
+
+  return (
+    <div className="space-y-3">
+      {/* Contenedor con marco estilo Smart TV delgado */}
+      <div className="relative mx-auto rounded-2xl bg-zinc-950 p-2 sm:p-3 shadow-2xl border border-zinc-800">
+        {/* Barra superior de la TV simulada */}
+        <div className="flex items-center justify-between pb-2 px-1 text-[11px] text-zinc-400">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="font-bold text-zinc-200 truncate max-w-[220px]">
+              {screen?.screenName || 'Smart TV Principal'}
+            </span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 font-mono font-bold">
+              {isPortrait ? '1080 × 1920 (Vertical)' : '1920 × 1080 (16:9)'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRefreshKey((k) => k + 1)}
+            className="text-[10px] text-zinc-400 hover:text-amber-400 transition font-bold"
+            title="Recargar vista previa"
+          >
+            ↻ Actualizar
+          </button>
+        </div>
+
+        {/* Viewport a escala proporcional */}
+        <div
+          ref={containerRef}
+          className="relative w-full overflow-hidden rounded-xl bg-black border border-zinc-800"
+          style={{
+            height: containerHeight,
+            maxWidth: isPortrait ? '340px' : '100%',
+            margin: '0 auto',
+          }}
+        >
+          <div
+            style={{
+              width: `${baseWidth}px`,
+              height: `${baseHeight}px`,
+              transform: `scale(${scale})`,
+              transformOrigin: 'top left',
+              position: 'absolute',
+              top: 0,
+              left: 0,
+            }}
+          >
+            <iframe
+              key={previewUrl}
+              src={previewUrl}
+              className="w-full h-full border-0 pointer-events-none"
+              title="Vista previa Smart TV a escala"
+              loading="lazy"
+            />
+          </div>
+
+          {/* Bisel de cristal sutil */}
+          <div className="absolute inset-0 pointer-events-none rounded-xl ring-1 ring-inset ring-white/10" />
+        </div>
+      </div>
+
+      {/* Pie con acciones e información */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+        <p className="text-[11px] text-zinc-400">
+          Escalado proporcional al <span className="font-bold text-amber-400 font-mono">{Math.round(scale * 100)}%</span> para mostrar el 100% de la pantalla sin recortes.
+        </p>
+        <Link
+          href={`/tv/${slug}?screenId=${screen?.id || ''}`}
+          target="_blank"
+          className="flex items-center gap-1.5 text-xs text-amber-400 hover:text-amber-300 font-bold transition flex-shrink-0"
+        >
+          Abrir pantalla en tamaño real <ExternalLink className="w-3.5 h-3.5" />
+        </Link>
+      </div>
+    </div>
   );
 }
 
@@ -511,6 +634,12 @@ function AdminDashboard({ slug }: { slug: string }) {
 
   // Mensaje temporal de éxito
   const [feedbackMsg, setFeedbackMsg] = useState('');
+
+  // Estados para Fusión de Pantallas (Videowall / Díptico / Tríptico)
+  const [fusionModalOpen, setFusionModalOpen] = useState(false);
+  const [fusionSimulatorOpen, setFusionSimulatorOpen] = useState(false);
+  const [selectedScreensToFuse, setSelectedScreensToFuse] = useState<string[]>([]);
+  const [selectedFusionLayout, setSelectedFusionLayout] = useState<FusionLayout>('complementary');
 
   const triggerFeedback = (msg: string) => {
     setFeedbackMsg(msg);
@@ -837,6 +966,66 @@ function AdminDashboard({ slug }: { slug: string }) {
     triggerFeedback('Pantalla eliminada');
   };
 
+  // Manejadores de Fusión Multipantalla
+  const activeFusionGroup = screens.find((s) => s.fusionGroupId)?.fusionGroupId;
+  const fusedScreens = screens.filter((s) => s.fusionGroupId === activeFusionGroup);
+
+  const handleOpenFusionModal = () => {
+    setSelectedScreensToFuse(screens.slice(0, 3).map((s) => s.id));
+    setFusionModalOpen(true);
+  };
+
+  const handleApplyFusion = async () => {
+    if (!currentTenant || selectedScreensToFuse.length < 2) return;
+    try {
+      const res = await fetch('/api/screens/fusion', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'fuse',
+          tenantId: currentTenant.id,
+          screenIds: selectedScreensToFuse,
+          layout: selectedFusionLayout,
+        }),
+      });
+      if (res.ok) {
+        await loadData();
+        setFusionModalOpen(false);
+        triggerFeedback(`¡${selectedScreensToFuse.length} pantallas fusionadas exitosamente!`);
+      } else {
+        const data = await res.json();
+        alert(data.error || 'No se pudo fusionar pantallas');
+      }
+    } catch {
+      alert('Error de conexión al fusionar pantallas');
+    }
+  };
+
+  const handleDissolveFusion = async (groupId: string) => {
+    if (!currentTenant) return;
+    if (!confirm('¿Separar pantallas fusionadas? Volverán a funcionar de manera independiente con sus configuraciones individuales.')) return;
+    try {
+      const res = await fetch('/api/screens/fusion', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'dissolve',
+          tenantId: currentTenant.id,
+          fusionGroupId: groupId,
+        }),
+      });
+      if (res.ok) {
+        await loadData();
+        triggerFeedback('Fusión disuelta — Pantallas ahora independientes');
+      } else {
+        const data = await res.json();
+        alert(data.error || 'Error al disolver fusión');
+      }
+    } catch {
+      alert('Error de conexión al disolver fusión');
+    }
+  };
+
   // Reordenar Banners (arriba/abajo)
   const handleMoveBanner = async (bannerId: string, direction: 'up' | 'down') => {
     const idx = banners.findIndex((b) => b.id === bannerId);
@@ -977,7 +1166,7 @@ function AdminDashboard({ slug }: { slug: string }) {
 
 
   return (
-    <div className="min-h-screen bg-[#0e1015] text-zinc-100 font-sans pb-32 selection:bg-amber-500 selection:text-zinc-950">
+    <div className="admin-theme min-h-screen bg-[#0e1015] text-zinc-100 font-sans pb-32 selection:bg-amber-500 selection:text-zinc-950 transition-colors duration-200">
       {/* MENSAJE FLOTANTE DE FEEDBACK */}
       {feedbackMsg && (
         <div className="fixed top-4 right-4 z-50 bg-emerald-500 text-zinc-950 px-4 py-2 rounded-2xl font-black text-xs shadow-2xl flex items-center gap-2 animate-bounce">
@@ -985,36 +1174,38 @@ function AdminDashboard({ slug }: { slug: string }) {
         </div>
       )}
 
-      {/* HEADER SUPERIOR (CONSERVADO INTACTO) */}
-      <header className="sticky top-0 z-30 bg-[#14161f]/95 backdrop-blur-xl border-b border-white/[0.08] px-4 py-3 shadow-md flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400">
+      {/* HEADER SUPERIOR */}
+      <header className="sticky top-0 z-30 bg-[#14161f]/95 backdrop-blur-xl border-b border-white/[0.08] px-4 py-3 shadow-md flex items-center justify-between transition-colors duration-200">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-500 flex-shrink-0">
             <StoreIcon className="w-5 h-5" />
           </div>
-          <div>
-            <h1 className="text-sm font-black text-white leading-tight">
+          <div className="min-w-0">
+            <h1 className="text-sm font-black text-white leading-tight truncate">
               {currentTenant.businessName}
             </h1>
-            <p className="text-[11px] text-zinc-400 font-mono">
-              Licencia: <span className="text-amber-400">{currentTenant.licenseKey}</span>
+            <p className="text-[11px] text-zinc-400 font-mono truncate">
+              Licencia: <span className="text-amber-400 font-bold">{currentTenant.licenseKey}</span>
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <ThemeToggle variant="pill" size="md" />
+
           <Link
             href={`/m/${currentTenant.slug}`}
             target="_blank"
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-bold text-xs border border-zinc-700 transition"
           >
-            <Smartphone className="w-3.5 h-3.5 text-amber-400" /> Ver Menú QR
+            <Smartphone className="w-3.5 h-3.5 text-amber-400" /> <span className="hidden sm:inline">Ver Menú QR</span>
           </Link>
           <Link
             href={`/tv/${currentTenant.slug}`}
             target="_blank"
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-xs shadow-md transition"
           >
-            <Tv className="w-3.5 h-3.5" /> Abrir TV
+            <Tv className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Abrir TV</span>
             <ExternalLink className="w-3 h-3" />
           </Link>
         </div>
@@ -1379,12 +1570,87 @@ function AdminDashboard({ slug }: { slug: string }) {
         {/* ============================================================== */}
         {/* PESTAÑA 3: CONTROL DE SMART TVS (PANTALLAS)                    */}
         {/* ============================================================== */}
-        {activeTab === 'screens' && currentScreen && (
+        {activeTab === 'screens' && (
           <div className="space-y-5">
-            <div>
-              <h2 className="text-lg font-black text-white">Gestión de Smart TVs</h2>
-              <p className="text-xs text-zinc-400">Tu plan incluye hasta 3 pantallas. Selecciona una para configurarla.</p>
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-black text-white">Gestión de Smart TVs</h2>
+                <p className="text-xs text-zinc-400">Administra de manera independiente o fusiona 2 o hasta 3 pantallas.</p>
+              </div>
+              {screens.length >= 2 && !activeFusionGroup && (
+                <button
+                  type="button"
+                  onClick={handleOpenFusionModal}
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-zinc-950 text-xs font-black shadow-lg shadow-amber-500/20 transition active:scale-95"
+                >
+                  <Layers className="w-4 h-4" /> Fusionar Pantallas
+                </button>
+              )}
             </div>
+
+            {/* CARD DE FUSIÓN MULTIPANTALLA ACTIVA */}
+            {activeFusionGroup && (
+              <div className="p-4 rounded-3xl bg-gradient-to-br from-amber-500/15 via-[#181a24] to-zinc-900 border border-amber-500/30 shadow-xl space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-2.5 rounded-2xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex-shrink-0">
+                      <Layers className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="text-sm font-black text-white">
+                          Fusión Multipantalla Activa ({fusedScreens.length} TVs)
+                        </h3>
+                        <span className="text-[10px] uppercase font-black px-2 py-0.5 rounded-md bg-amber-500 text-zinc-950 shadow">
+                          {fusedScreens[0]?.fusionLayout === 'panoramic' ? 'Panorámico (Videowall)' : 'Tríptico Sincronizado'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-zinc-400 mt-0.5 leading-snug">
+                        {fusedScreens[0]?.fusionLayout === 'panoramic'
+                          ? 'Un solo lienzo ultrawide continuo a lo largo de tus pantallas.'
+                          : 'Sincronización complementaria: Menú principal + Video/Streaming + Postres, Promos y QR.'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setFusionSimulatorOpen(true)}
+                      className="px-3 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-zinc-200 text-xs font-bold border border-white/[0.08] transition flex items-center gap-1.5 active:scale-95"
+                    >
+                      <Monitor className="w-3.5 h-3.5 text-amber-400" /> Simular
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDissolveFusion(activeFusionGroup)}
+                      className="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 text-xs font-bold border border-rose-500/30 transition flex items-center gap-1.5 active:scale-95"
+                    >
+                      <Unlink className="w-3.5 h-3.5" /> Separar
+                    </button>
+                  </div>
+                </div>
+
+                {/* Visualización de las pantallas conectadas */}
+                <div className={`grid gap-2 pt-1 ${fusedScreens.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                  {fusedScreens.map((fs) => (
+                    <div
+                      key={fs.id}
+                      className="p-2.5 rounded-2xl bg-black/40 border border-amber-500/20 text-center space-y-0.5"
+                    >
+                      <span className="text-[9px] font-black uppercase tracking-wider text-amber-400 block truncate">
+                        {fs.fusionRole === 'duo_left' && 'Izquierda (Menú)'}
+                        {fs.fusionRole === 'duo_right' && 'Derecha (Promos & QR)'}
+                        {fs.fusionRole === 'trio_left' && 'Canal 1 (Menú)'}
+                        {fs.fusionRole === 'trio_center' && 'Canal 2 (Video/Spot)'}
+                        {fs.fusionRole === 'trio_right' && 'Canal 3 (Promos & QR)'}
+                      </span>
+                      <p className="text-xs font-bold text-white truncate">{fs.screenName}</p>
+                      <span className="text-[10px] font-mono text-zinc-400">{fs.pairingCode}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* GRID DE 4 SLOTS (3 pantallas + 1 tarjeta promo) */}
             <div className="grid grid-cols-2 gap-3">
@@ -1394,7 +1660,7 @@ function AdminDashboard({ slug }: { slug: string }) {
                 const slotNames = ['Mostrador', 'Terraza / Bar', 'Comedor / Entrada'];
                 if (sc) {
                   // Pantalla existente
-                  const isSelected = sc.id === currentScreen.id;
+                  const isSelected = currentScreen ? sc.id === currentScreen.id : false;
                   return (
                     <button
                       key={sc.id}
@@ -1413,6 +1679,11 @@ function AdminDashboard({ slug }: { slug: string }) {
                           TV {slotIndex + 1}
                         </span>
                         {isSelected && <span className="ml-auto text-[9px] font-black text-amber-400 bg-amber-500/20 px-1.5 py-0.5 rounded-md">ACTIVA</span>}
+                        {sc.fusionGroupId && (
+                          <span className="text-[9px] font-black text-amber-300 bg-amber-500/25 border border-amber-500/40 px-1.5 py-0.5 rounded-md flex items-center gap-1">
+                            <Layers className="w-2.5 h-2.5" /> FUSIÓN
+                          </span>
+                        )}
                       </div>
                       <p className={`text-xs font-bold truncate ${isSelected ? 'text-white' : 'text-zinc-300'}`}>
                         {sc.screenName}
@@ -1514,7 +1785,8 @@ function AdminDashboard({ slug }: { slug: string }) {
             </div>
 
             {/* DETALLES DE LA PANTALLA SELECCIONADA */}
-            <div className="p-5 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm space-y-5">
+            {currentScreen ? (
+              <div className="p-5 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm space-y-5">
               <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
                 <div className="flex-1 min-w-0 mr-3">
                   <InlineRename
@@ -1524,6 +1796,18 @@ function AdminDashboard({ slug }: { slug: string }) {
                   <p className="text-xs text-zinc-400 mt-0.5">
                     Modo: <span className="text-amber-400 font-bold uppercase">{currentScreen.displayMode}</span>
                   </p>
+                  {currentScreen.fusionGroupId && (
+                    <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[11px] font-bold">
+                      <Layers className="w-3 h-3 text-amber-400" />
+                      Rol: {
+                        currentScreen.fusionRole === 'duo_left' ? 'Pantalla Izquierda (Menú)' :
+                        currentScreen.fusionRole === 'duo_right' ? 'Pantalla Derecha (Promos & QR)' :
+                        currentScreen.fusionRole === 'trio_left' ? 'Canal 1 (Menú Principal)' :
+                        currentScreen.fusionRole === 'trio_center' ? 'Canal 2 (Video/Spot Central)' :
+                        currentScreen.fusionRole === 'trio_right' ? 'Canal 3 (Promos, Postres & QR)' : 'Independiente'
+                      }
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   {currentScreen.isPaired ? (
@@ -1723,13 +2007,13 @@ function AdminDashboard({ slug }: { slug: string }) {
                   )}
                 </h4>
                 <div>
-                  <label className="text-[11px] text-zinc-400 block mb-1">
-                    URL de Video en Bucle (para CADENA):
-                  </label>
-                  <ScreenUrlInput
+                  <MediaUpload
+                    label="Video en Bucle (para plantilla CADENA)"
+                    accept="video"
                     value={currentScreen.loopVideoUrl || ''}
-                    onSave={(v) => handleUpdateCurrentScreen({ loopVideoUrl: v })}
-                    placeholder="https://.../video.mp4 o URL de YouTube"
+                    onChange={(v) => handleUpdateCurrentScreen({ loopVideoUrl: v })}
+                    placeholder="Sube un video MP4/WebM o pega una URL de video"
+                    helpText="Sube un video promocional desde tu dispositivo o ingresa un enlace para reproducirlo en bucle continuo en la TV."
                     disabled={!currentTenant.isPremiumEnabled}
                   />
                 </div>
@@ -1746,6 +2030,50 @@ function AdminDashboard({ slug }: { slug: string }) {
                 </div>
               </div>
             </div>
+          ) : (
+              <div className="p-8 text-center rounded-3xl bg-[#181a24] border border-dashed border-white/[0.12] space-y-4">
+                <div className="w-16 h-16 rounded-3xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center mx-auto text-amber-400">
+                  <Tv className="w-8 h-8" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-white">No tienes ninguna Smart TV activada</h3>
+                  <p className="text-xs text-zinc-400 max-w-sm mx-auto mt-1 leading-relaxed">
+                    Usa los slots superiores o pulsa el botón de abajo para activar y vincular tu primera pantalla de mostrador en segundos.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!currentTenant) return;
+                    await fetch('/api/screens', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        tenantId: currentTenant.id,
+                        pairingCode: `TV-${Math.floor(1000 + Math.random() * 9000)}`,
+                        isPaired: false,
+                        screenName: 'Pantalla 1 - Mostrador Principal',
+                        displayMode: 'super',
+                        orientation: 'landscape',
+                        carouselIntervalSeconds: 8,
+                        liveVideoUrl: '',
+                        loopVideoUrl: '',
+                        livePipIntervalMinutes: 3,
+                        livePipDurationSeconds: 15,
+                        qrEnabled: true,
+                        tickerEnabled: true,
+                        tickerText: `¡Bienvenidos a ${currentTenant.businessName}!`,
+                      }),
+                    });
+                    await loadData();
+                    triggerFeedback('¡Pantalla 1 activada con éxito!');
+                  }}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-zinc-950 font-black text-xs shadow-xl shadow-amber-500/20 transition active:scale-95"
+                >
+                  <Plus className="w-4 h-4" /> Activar Pantalla 1 (Mostrador)
+                </button>
+              </div>
+            )}
 
             {/* PREVIEW EN VIVO DE SMART TV */}
             <div className="rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm overflow-hidden">
@@ -1769,24 +2097,8 @@ function AdminDashboard({ slug }: { slug: string }) {
               </button>
 
               {showTvPreview && (
-                <div className="px-4 pb-4 space-y-3">
-                  <div className="relative w-full rounded-2xl overflow-hidden border border-white/[0.08] bg-black shadow-inner" style={{ paddingTop: '56.25%' }}>
-                    <iframe
-                      src={`/tv/${currentTenant.slug}`}
-                      className="absolute inset-0 w-full h-full border-0"
-                      title="Vista previa Smart TV"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <p className="text-[11px] text-zinc-500">Vista de solo lectura — la TV física permanece sincronizada</p>
-                    <Link
-                      href={`/tv/${currentTenant.slug}`}
-                      target="_blank"
-                      className="flex items-center gap-1 text-[11px] text-amber-400 hover:text-amber-300 font-bold transition"
-                    >
-                      Abrir en pantalla completa <ExternalLink className="w-3 h-3" />
-                    </Link>
-                  </div>
+                <div className="px-4 pb-4">
+                  <ScaledTvPreview slug={currentTenant.slug} screen={currentScreen} />
                 </div>
               )}
             </div>
@@ -1821,27 +2133,14 @@ function AdminDashboard({ slug }: { slug: string }) {
                   className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
                 />
               </div>
-              <div>
-                <label className="text-[11px] text-zinc-400 block mb-1">URL de la Imagen (1920x1080):</label>
-                <input
-                  type="url"
-                  value={newBannerUrl}
-                  onChange={(e) => setNewBannerUrl(e.target.value)}
-                  placeholder="https://images.unsplash.com/photo-..."
-                  className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
-                  required
-                />
-                {newBannerUrl && (
-                  <div className="mt-2 relative h-20 w-full rounded-xl overflow-hidden border border-white/[0.08] bg-[#12141c]">
-                    <img
-                      src={newBannerUrl}
-                      alt="Preview banner"
-                      className="w-full h-full object-cover"
-                      onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                    />
-                  </div>
-                )}
-              </div>
+              <MediaUpload
+                label="Archivo del Banner (Imagen o Video corto)"
+                value={newBannerUrl}
+                onChange={(url) => setNewBannerUrl(url)}
+                accept="all"
+                helpText="Sube una fotografía de alta resolución o un video MP4 corto desde tu teléfono, tablet o PC, o ingresa un enlace web."
+                required
+              />
               <div className="flex items-center justify-between pt-1">
                 <select
                   value={bannerOrientation}
@@ -1986,26 +2285,14 @@ function AdminDashboard({ slug }: { slug: string }) {
                 />
               </div>
 
-              <div>
-                <label className="text-xs font-bold text-zinc-300 block mb-1">URL de Imagen Promocional:</label>
-                <input
-                  type="url"
-                  value={mobilePromo.popupImageUrl || ''}
-                  onChange={(e) => setMobilePromo({ ...mobilePromo, popupImageUrl: e.target.value })}
-                  className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
-                  placeholder="https://images.unsplash.com/..."
-                />
-                {mobilePromo.popupImageUrl && (
-                  <div className="mt-2 h-24 w-full rounded-xl overflow-hidden border border-white/[0.08] bg-[#12141c]">
-                    <img
-                      src={mobilePromo.popupImageUrl}
-                      alt="Preview popup"
-                      className="w-full h-full object-cover"
-                      onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                    />
-                  </div>
-                )}
-              </div>
+              <MediaUpload
+                label="Imagen Promocional del Popup"
+                value={mobilePromo.popupImageUrl || ''}
+                onChange={(url) => setMobilePromo({ ...mobilePromo, popupImageUrl: url })}
+                accept="image"
+                placeholder="https://images.unsplash.com/..."
+                helpText="Esta imagen se mostrará al comensal en su teléfono al abrir el menú digital."
+              />
 
               <div>
                 <label className="text-xs font-bold text-zinc-300 block mb-1">Texto del Botón:</label>
@@ -2101,15 +2388,15 @@ function AdminDashboard({ slug }: { slug: string }) {
       {/* ============================================================== */}
       {/* BARRA DE NAVEGACIÓN INFERIOR TIPO APP (ESTILO APPLE)          */}
       {/* ============================================================== */}
-      <nav className="fixed bottom-0 left-0 right-0 z-40 bg-[#12141a]/95 backdrop-blur-2xl border-t border-white/[0.08] shadow-[0_-10px_30px_rgba(0,0,0,0.6)] px-2 py-2">
+      <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#12141a]/95 backdrop-blur-2xl border-t border-zinc-200 dark:border-white/[0.08] shadow-[0_-10px_30px_rgba(0,0,0,0.1)] dark:shadow-[0_-10px_30px_rgba(0,0,0,0.6)] px-2 py-2">
         <div className="max-w-xl mx-auto flex items-center justify-around gap-1">
           <button
             type="button"
             onClick={() => setActiveTab('products')}
             className={`flex-1 flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl transition-all ${
               activeTab === 'products'
-                ? 'text-amber-400 font-bold bg-amber-400/[0.12]'
-                : 'text-zinc-400 hover:text-zinc-200'
+                ? 'text-amber-500 dark:text-amber-400 font-black bg-amber-500/15'
+                : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
             }`}
           >
             <div className="relative">
@@ -2128,8 +2415,8 @@ function AdminDashboard({ slug }: { slug: string }) {
             onClick={() => setActiveTab('categories')}
             className={`flex-1 flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl transition-all ${
               activeTab === 'categories'
-                ? 'text-amber-400 font-bold bg-amber-400/[0.12]'
-                : 'text-zinc-400 hover:text-zinc-200'
+                ? 'text-amber-500 dark:text-amber-400 font-black bg-amber-500/15'
+                : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
             }`}
           >
             <Clock className="w-5 h-5" />
@@ -2141,13 +2428,13 @@ function AdminDashboard({ slug }: { slug: string }) {
             onClick={() => setActiveTab('screens')}
             className={`flex-1 flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl transition-all ${
               activeTab === 'screens'
-                ? 'text-amber-400 font-bold bg-amber-400/[0.12]'
-                : 'text-zinc-400 hover:text-zinc-200'
+                ? 'text-amber-500 dark:text-amber-400 font-black bg-amber-500/15'
+                : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
             }`}
           >
             <div className="relative">
               <Tv className="w-5 h-5" />
-              <span className="absolute -top-1 -right-2 text-[9px] font-black px-1.5 py-0.2 rounded-full bg-zinc-700 text-white">
+              <span className="absolute -top-1 -right-2 text-[9px] font-black px-1.5 py-0.2 rounded-full bg-zinc-200 dark:bg-zinc-700 text-zinc-800 dark:text-white">
                 {screens.length}
               </span>
             </div>
@@ -2159,13 +2446,13 @@ function AdminDashboard({ slug }: { slug: string }) {
             onClick={() => setActiveTab('banners')}
             className={`flex-1 flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl transition-all ${
               activeTab === 'banners'
-                ? 'text-amber-400 font-bold bg-amber-400/[0.12]'
-                : 'text-zinc-400 hover:text-zinc-200'
+                ? 'text-amber-500 dark:text-amber-400 font-black bg-amber-500/15'
+                : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
             }`}
           >
             <div className="relative">
               <ImageIcon className="w-5 h-5" />
-              <span className="absolute -top-1 -right-2 text-[9px] font-black px-1.5 py-0.2 rounded-full bg-zinc-700 text-white">
+              <span className="absolute -top-1 -right-2 text-[9px] font-black px-1.5 py-0.2 rounded-full bg-zinc-200 dark:bg-zinc-700 text-zinc-800 dark:text-white">
                 {banners.length}
               </span>
             </div>
@@ -2177,8 +2464,8 @@ function AdminDashboard({ slug }: { slug: string }) {
             onClick={() => setActiveTab('mobile')}
             className={`flex-1 flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl transition-all ${
               activeTab === 'mobile'
-                ? 'text-amber-400 font-bold bg-amber-400/[0.12]'
-                : 'text-zinc-400 hover:text-zinc-200'
+                ? 'text-amber-500 dark:text-amber-400 font-black bg-amber-500/15'
+                : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
             }`}
           >
             <Smartphone className="w-5 h-5" />
@@ -2190,8 +2477,8 @@ function AdminDashboard({ slug }: { slug: string }) {
             onClick={() => setActiveTab('stats')}
             className={`flex-1 flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl transition-all ${
               activeTab === 'stats'
-                ? 'text-amber-400 font-bold bg-amber-400/[0.12]'
-                : 'text-zinc-400 hover:text-zinc-200'
+                ? 'text-amber-500 dark:text-amber-400 font-black bg-amber-500/15'
+                : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
             }`}
           >
             <BarChart3 className="w-5 h-5" />
@@ -2325,57 +2612,16 @@ function AdminDashboard({ slug }: { slug: string }) {
                 </div>
               </div>
 
-              {/* Imagen con preview en tiempo real y presets */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-xs font-bold text-zinc-300">Imagen del Platillo:</label>
-                  <span className="text-[11px] text-zinc-400">O elige una foto rápida:</span>
-                </div>
-
-                {/* Preview de imagen */}
-                {prodForm.imageUrl && (
-                  <div className="relative h-40 w-full rounded-2xl overflow-hidden bg-[#12141c] border border-white/[0.08] mb-3 shadow-inner">
-                    <img
-                      src={prodForm.imageUrl}
-                      alt="Preview del platillo"
-                      className="w-full h-full object-cover"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).src = IMAGE_PRESETS[0].url;
-                      }}
-                    />
-                    <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 via-black/30 to-transparent p-2.5">
-                      <p className="text-[10px] text-white/80 font-medium">Vista previa de la fotografía</p>
-                    </div>
-                  </div>
-                )}
-
-                {/* Presets rápidos ampliados */}
-                <div className="flex gap-1.5 overflow-x-auto pb-2 mb-2 scrollbar-none">
-                  {IMAGE_PRESETS.map((preset) => (
-                    <button
-                      key={preset.label}
-                      type="button"
-                      onClick={() => setProdForm({ ...prodForm, imageUrl: preset.url })}
-                      className={`px-2.5 py-1 rounded-xl text-[11px] font-bold whitespace-nowrap transition flex-shrink-0 active:scale-95 ${
-                        prodForm.imageUrl === preset.url
-                          ? 'bg-amber-500 text-zinc-950 font-black shadow-md'
-                          : 'bg-white/[0.06] hover:bg-amber-500/20 text-zinc-300 hover:text-amber-400 border border-white/[0.06]'
-                      }`}
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                </div>
-
-                <input
-                  type="url"
-                  value={prodForm.imageUrl}
-                  onChange={(e) => setProdForm({ ...prodForm, imageUrl: e.target.value })}
-                  className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
-                  placeholder="https://... (o elige una de las fotos rápidas de arriba)"
-                  required
-                />
-              </div>
+              {/* Imagen con subida desde dispositivo, presets y preview */}
+              <MediaUpload
+                label="Fotografía del Platillo"
+                value={prodForm.imageUrl}
+                onChange={(url) => setProdForm({ ...prodForm, imageUrl: url })}
+                accept="image"
+                presets={IMAGE_PRESETS}
+                helpText="Toma una foto con tu celular o elige un archivo desde tu dispositivo. También puedes ingresar un link web o elegir una foto rápida."
+                required
+              />
 
               <div>
                 <label className="text-xs font-bold text-zinc-300 block mb-1">Descripción / Ingredientes:</label>
@@ -2646,6 +2892,189 @@ function AdminDashboard({ slug }: { slug: string }) {
       )}
 
       {/* ============================================================== */}
+      {/* MODAL: CONFIGURAR FUSIÓN MULTIPANTALLA                         */}
+      {/* ============================================================== */}
+      {fusionModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-[#181a24] border border-white/[0.1] rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in fade-in">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-amber-500/20 text-amber-400">
+                  <Layers className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-white">Fusionar Pantallas</h3>
+                  <p className="text-xs text-zinc-400">Une 2 o 3 pantallas en un sistema coordinado</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFusionModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-zinc-400 hover:text-white flex items-center justify-center transition"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              {/* Selección de pantallas */}
+              <div>
+                <label className="text-xs font-bold text-zinc-300 block mb-2">
+                  Selecciona las pantallas a fusionar:
+                </label>
+                <div className="space-y-2">
+                  {screens.map((sc) => {
+                    const isChecked = selectedScreensToFuse.includes(sc.id);
+                    return (
+                      <label
+                        key={sc.id}
+                        className={`flex items-center justify-between p-3 rounded-2xl border cursor-pointer transition ${
+                          isChecked
+                            ? 'bg-amber-500/10 border-amber-500/40 text-white'
+                            : 'bg-[#12141c] border-white/[0.06] text-zinc-400 hover:border-white/[0.12]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                if (selectedScreensToFuse.length >= 3) {
+                                  alert('Puedes fusionar hasta 3 pantallas');
+                                  return;
+                                }
+                                setSelectedScreensToFuse([...selectedScreensToFuse, sc.id]);
+                              } else {
+                                setSelectedScreensToFuse(selectedScreensToFuse.filter((id) => id !== sc.id));
+                              }
+                            }}
+                            className="w-4 h-4 accent-amber-500 rounded"
+                          />
+                          <span className="text-xs font-bold">{sc.screenName}</span>
+                        </div>
+                        <span className="text-[10px] font-mono text-zinc-500">{sc.pairingCode}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Selección de modo de fusión */}
+              <div>
+                <label className="text-xs font-bold text-zinc-300 block mb-2">
+                  Modo de Contenido Fusionado:
+                </label>
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedFusionLayout('complementary')}
+                    className={`w-full p-3 rounded-2xl border text-left transition ${
+                      selectedFusionLayout === 'complementary'
+                        ? 'bg-amber-500/15 border-amber-500 text-white'
+                        : 'bg-[#12141c] border-white/[0.06] text-zinc-400 hover:border-white/[0.12]'
+                    }`}
+                  >
+                    <p className="text-xs font-black text-amber-400 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5" /> Tríptico / Díptico Sincronizado (Recomendado)
+                    </p>
+                    <p className="text-[11px] text-zinc-400 mt-1 leading-relaxed">
+                      Pantalla Izq: Menú principal • Centro: Video publicitario o YouTube • Der: Postres, Promos y QR grande.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedFusionLayout('panoramic')}
+                    className={`w-full p-3 rounded-2xl border text-left transition ${
+                      selectedFusionLayout === 'panoramic'
+                        ? 'bg-amber-500/15 border-amber-500 text-white'
+                        : 'bg-[#12141c] border-white/[0.06] text-zinc-400 hover:border-white/[0.12]'
+                    }`}
+                  >
+                    <p className="text-xs font-black text-amber-400 flex items-center gap-1.5">
+                      <Tv className="w-3.5 h-3.5" /> Videowall Panorámico Continuo (32:9 / 48:9)
+                    </p>
+                    <p className="text-[11px] text-zinc-400 mt-1 leading-relaxed">
+                      Un solo banner o video ultrawide que se expande a través de las 2 o 3 pantallas sincronizadas.
+                    </p>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex gap-2.5 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setFusionModalOpen(false)}
+                  className="flex-1 py-2.5 rounded-2xl bg-white/[0.08] hover:bg-white/[0.14] text-zinc-300 font-bold text-xs transition"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={handleApplyFusion}
+                  disabled={selectedScreensToFuse.length < 2}
+                  className="flex-1 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-zinc-950 font-black text-xs shadow-lg shadow-amber-500/20 transition active:scale-95"
+                >
+                  Activar Fusión ({selectedScreensToFuse.length} TVs)
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* MODAL: SIMULADOR DE VIDEOWALL EN VIVO                          */}
+      {/* ============================================================== */}
+      {fusionSimulatorOpen && (
+        <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-xl flex flex-col p-6 animate-in fade-in">
+          <div className="flex items-center justify-between pb-4 border-b border-white/[0.1] mb-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-2xl bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                <Monitor className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-base font-black text-white flex items-center gap-2">
+                  Simulador de Videowall Multipantalla
+                  <span className="text-xs px-2 py-0.5 rounded-md bg-amber-500 text-zinc-950 font-black uppercase">
+                    {fusedScreens.length} TVs Sincronizadas
+                  </span>
+                </h3>
+                <p className="text-xs text-zinc-400">
+                  Previsualización en tiempo real de cómo ven tus clientes tus pantallas colocadas una al lado de la otra
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => setFusionSimulatorOpen(false)}
+              className="px-4 py-2 rounded-2xl bg-white/[0.08] hover:bg-white/[0.14] text-white text-xs font-bold transition active:scale-95"
+            >
+              Cerrar Simulador
+            </button>
+          </div>
+
+          <div className="flex-1 flex items-center justify-center p-2 overflow-hidden">
+            <div className={`w-full max-w-6xl grid gap-3 h-[420px] ${fusedScreens.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+              {fusedScreens.map((fs) => (
+                <div key={fs.id} className="h-full rounded-3xl overflow-hidden border-2 border-zinc-800 bg-zinc-950 shadow-2xl relative">
+                  <div className="absolute top-2 left-2 z-20 px-2 py-1 rounded-lg bg-black/80 backdrop-blur-md text-[10px] font-black text-amber-400 border border-white/[0.1] shadow">
+                    {fs.screenName}
+                  </div>
+                  <iframe
+                    src={`/tv/${slug}?preview=${fs.id}`}
+                    title={fs.screenName}
+                    className="w-full h-full border-0 pointer-events-none scale-[0.6] origin-top-left"
+                    style={{ width: '166.66%', height: '166.66%' }}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
       {/* MODAL: CONFIRMAR ELIMINACIÓN DE PANTALLA                       */}
       {/* ============================================================== */}
       {screenToDelete && (
@@ -2657,7 +3086,7 @@ function AdminDashboard({ slug }: { slug: string }) {
             <div>
               <h3 className="text-base font-black text-white">¿Eliminar pantalla?</h3>
               <p className="text-xs text-zinc-400 mt-1">
-                Se desvinculará <strong className="text-white">"{screenToDelete.screenName}"</strong> y se removerá su configuración.
+                Se desvinculará <strong className="text-white">&quot;{screenToDelete.screenName}&quot;</strong> y se removerá su configuración.
               </p>
             </div>
             <div className="flex gap-2.5 pt-2">

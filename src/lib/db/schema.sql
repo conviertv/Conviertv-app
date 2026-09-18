@@ -44,7 +44,11 @@ CREATE TABLE IF NOT EXISTS screens (
     qr_enabled BOOLEAN DEFAULT TRUE,
     ticker_enabled BOOLEAN DEFAULT TRUE,
     ticker_text TEXT,
-    last_ping_at TIMESTAMPTZ DEFAULT NOW()
+    last_ping_at TIMESTAMPTZ DEFAULT NOW(),
+    fusion_group_id VARCHAR(64),
+    fusion_role VARCHAR(30) DEFAULT 'independent',
+    fusion_layout VARCHAR(30) DEFAULT 'complementary',
+    assigned_category_id VARCHAR(64)
 );
 
 -- 3. CATEGORIES (Categorias y Dayparting)

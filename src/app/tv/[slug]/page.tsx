@@ -10,6 +10,9 @@ import {
   VolumeX,
   Sparkles,
   AlertTriangle,
+  Layers,
+  Smartphone,
+  Flame,
 } from 'lucide-react';
 
 interface PageProps {
@@ -167,8 +170,19 @@ export default function TvPage({ params }: PageProps) {
   React.useEffect(() => {
     params.then((p) => {
       setSlug(p.slug);
-      const stored = localStorage.getItem(`ptv_assigned_screen_${p.slug}`);
-      setPairedScreenId(stored);
+      let targetScreenId: string | null = null;
+      if (typeof window !== 'undefined') {
+        const q = new URLSearchParams(window.location.search);
+        const queryScreenId = q.get('screenId');
+        const isPreview = q.get('preview') === 'true';
+        if (queryScreenId) {
+          targetScreenId = queryScreenId;
+        } else if (isPreview) {
+          targetScreenId = 'preview';
+        }
+      }
+      const stored = typeof window !== 'undefined' ? localStorage.getItem(`ptv_assigned_screen_${p.slug}`) : null;
+      setPairedScreenId(targetScreenId || stored);
       setChecking(false);
     });
   }, [params]);
@@ -209,6 +223,7 @@ function TvContent({ slug, screenId }: { slug: string; screenId: string }) {
   const [isPipActive, setIsPipActive] = useState(false);
   const [currentTime, setCurrentTime] = useState('');
   const [origin, setOrigin] = useState('');
+  const [isPreview, setIsPreview] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -243,8 +258,13 @@ function TvContent({ slug, screenId }: { slug: string; screenId: string }) {
       if (screensRes.ok) {
         const scList: Screen[] = await screensRes.json();
         setScreens(scList);
-        // Mantener el screenId emparejado si sigue en la lista
-        setSelectedScreenId((prev) => (scList.some((s) => s.id === prev) ? prev : scList[0]?.id ?? prev));
+        // Usar screenId específico si viene de URL/preview, o mantener el previo
+        setSelectedScreenId((prev) => {
+          if (screenId && screenId !== 'preview' && scList.some((s) => s.id === screenId)) {
+            return screenId;
+          }
+          return scList.some((s) => s.id === prev) ? prev : scList[0]?.id ?? prev;
+        });
       }
 
       if (productsRes.ok) setProducts(await productsRes.json());
@@ -265,7 +285,10 @@ function TvContent({ slug, screenId }: { slug: string; screenId: string }) {
 
   useEffect(() => {
     if (!slug) return;
-    setOrigin(window.location.origin);
+    if (typeof window !== 'undefined' && window.location.origin) {
+      setOrigin(window.location.origin);
+      setIsPreview(new URLSearchParams(window.location.search).get('preview') === 'true');
+    }
     loadData();
     // Polling cada 30 segundos
     const pollInterval = setInterval(loadData, 30000);
@@ -392,7 +415,7 @@ function TvContent({ slug, screenId }: { slug: string; screenId: string }) {
         <Tv className="w-16 h-16 text-amber-500 mb-4 animate-pulse" />
         <h1 className="text-3xl font-bold">Cargando pantalla...</h1>
         <p className="text-zinc-400 mt-2 max-w-md">
-          Conectando con la base de datos para <code className="text-amber-400">"{slug}"</code>
+          Conectando con la base de datos para <code className="text-amber-400">&quot;{slug}&quot;</code>
         </p>
       </div>
     );
@@ -423,7 +446,16 @@ function TvContent({ slug, screenId }: { slug: string; screenId: string }) {
   }
 
   const qrUrl = `${origin}/m/${tenant.slug}`;
-  const currentProducts = availableProducts.slice(pageIndex * itemsPerPage, (pageIndex + 1) * itemsPerPage);
+  const isFused = Boolean(screen.fusionGroupId);
+  const fusionRole = screen.fusionRole || 'independent';
+  const fusionLayout = screen.fusionLayout || 'complementary';
+
+  // En caso de categoría asignada a esta pantalla
+  const filteredByScreenCategory = screen.assignedCategoryId
+    ? availableProducts.filter((p) => p.categoryId === screen.assignedCategoryId)
+    : availableProducts;
+
+  const currentProducts = filteredByScreenCategory.slice(pageIndex * itemsPerPage, (pageIndex + 1) * itemsPerPage);
   const isPortrait = screen.orientation === 'portrait';
 
   return (
@@ -449,9 +481,20 @@ function TvContent({ slug, screenId }: { slug: string; screenId: string }) {
           <div>
             <h1 className="text-2xl font-black tracking-tight text-white flex items-center gap-2">
               {tenant.businessName}
-              <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30 font-semibold uppercase">
-                Menú en Vivo
-              </span>
+              {isFused ? (
+                <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 font-black uppercase tracking-wider flex items-center gap-1.5 shadow-sm">
+                  <Layers className="w-3.5 h-3.5 text-amber-400" />
+                  {fusionRole === 'duo_left' && 'Díptico • Izquierda'}
+                  {fusionRole === 'duo_right' && 'Díptico • Derecha'}
+                  {fusionRole === 'trio_left' && 'Tríptico • Canal 1'}
+                  {fusionRole === 'trio_center' && 'Tríptico • Canal 2 (Centro)'}
+                  {fusionRole === 'trio_right' && 'Tríptico • Canal 3 (Derecha)'}
+                </span>
+              ) : (
+                <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30 font-semibold uppercase">
+                  Menú en Vivo
+                </span>
+              )}
             </h1>
             <p className="text-xs text-zinc-400">
               {screen.screenName} • Precios actualizados al instante
@@ -461,7 +504,7 @@ function TvContent({ slug, screenId }: { slug: string; screenId: string }) {
 
         {/* SELECTOR DE PANTALLAS RÁPIDO & RELOJ */}
         <div className="flex items-center gap-6">
-          {showControls && screens.length > 1 && (
+          {!isPreview && showControls && screens.length > 1 && (
             <div className="flex items-center gap-1.5 bg-zinc-950/80 border border-zinc-800 p-1 rounded-2xl animate-fadeIn">
               {screens.map((sc) => (
                 <button
@@ -488,207 +531,401 @@ function TvContent({ slug, screenId }: { slug: string; screenId: string }) {
             </p>
           </div>
 
-          <button
-            onClick={toggleFullscreen}
-            className={`p-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white transition ${
-              showControls ? 'opacity-90' : 'opacity-0'
-            }`}
-            title="Pantalla Completa"
-          >
-            <Maximize2 className="w-5 h-5" />
-          </button>
+          {!isPreview && (
+            <button
+              onClick={toggleFullscreen}
+              className={`p-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white transition ${
+                showControls ? 'opacity-90' : 'opacity-0'
+              }`}
+              title="Pantalla Completa"
+            >
+              <Maximize2 className="w-5 h-5" />
+            </button>
+          )}
         </div>
       </header>
 
-      {/* ÁREA CENTRAL SEGÚN LA PLANTILLA ACTIVA */}
+      {/* ÁREA CENTRAL SEGÚN LA PLANTILLA O MODO FUSIÓN ACTIVO */}
       <section className="relative z-10 flex-1 flex flex-col overflow-hidden">
-        {/* PLANTILLA 1: "SUPER" (Catálogo Dinámico / Pasarela) */}
-        {screen.displayMode === 'super' && (
-          <div className="flex-1 p-6 flex flex-col justify-center">
-            <div
-              className={`grid gap-5 h-full ${
-                isPortrait ? 'grid-cols-2 grid-rows-2' : 'grid-cols-3 grid-rows-2'
-              }`}
-            >
-              {currentProducts.map((product) => (
+        {/* CASO A: FUSIÓN PANORÁMICA (Videowall 32:9 / 48:9 continuo) */}
+        {isFused && fusionLayout === 'panoramic' && (
+          <div className="relative flex-1 w-full h-full overflow-hidden bg-black">
+            {banners.length > 0 ? (
+              banners.map((banner, index) => {
+                let widthStyle = '100%';
+                let transX = '0%';
+                if (fusionRole === 'duo_left') {
+                  widthStyle = '200%';
+                  transX = '0%';
+                } else if (fusionRole === 'duo_right') {
+                  widthStyle = '200%';
+                  transX = '-50%';
+                } else if (fusionRole === 'trio_left') {
+                  widthStyle = '300%';
+                  transX = '0%';
+                } else if (fusionRole === 'trio_center') {
+                  widthStyle = '300%';
+                  transX = '-33.333%';
+                } else if (fusionRole === 'trio_right') {
+                  widthStyle = '300%';
+                  transX = '-66.666%';
+                }
+                return (
+                  <div
+                    key={banner.id}
+                    className={`absolute inset-0 transition-opacity duration-1000 ${
+                      index === bannerIndex ? 'opacity-100 z-10' : 'opacity-0 z-0'
+                    }`}
+                  >
+                    <div
+                      className="h-full overflow-hidden relative"
+                      style={{ width: widthStyle, transform: `translateX(${transX})` }}
+                    >
+                      <img src={banner.imageUrl} alt={banner.title || 'Videowall'} className="w-full h-full object-cover" />
+                    </div>
+                  </div>
+                );
+              })
+            ) : screen.loopVideoUrl ? (
+              <div className="h-full w-full overflow-hidden relative">
                 <div
-                  key={product.id}
-                  className="group relative flex flex-col justify-between bg-zinc-900/80 rounded-3xl p-4 border border-zinc-800/90 shadow-2xl overflow-hidden transition-all duration-500 transform hover:scale-[1.01]"
+                  className="h-full"
+                  style={{
+                    width: fusionRole === 'duo_left' || fusionRole === 'duo_right' ? '200%' : '300%',
+                    transform:
+                      fusionRole === 'duo_left' ? 'translateX(0%)' :
+                      fusionRole === 'duo_right' ? 'translateX(-50%)' :
+                      fusionRole === 'trio_left' ? 'translateX(0%)' :
+                      fusionRole === 'trio_center' ? 'translateX(-33.333%)' : 'translateX(-66.666%)'
+                  }}
                 >
-                  <div className="relative w-full h-44 rounded-2xl overflow-hidden mb-3 bg-zinc-800">
-                    <img
-                      src={product.imageUrl}
-                      alt={product.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                  {isYouTubeUrl(screen.loopVideoUrl) ? (
+                    <iframe
+                      src={toYouTubeEmbed(screen.loopVideoUrl)}
+                      title="Videowall Stream"
+                      className="w-full h-full border-0 pointer-events-none"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                     />
+                  ) : (
+                    <video src={screen.loopVideoUrl} autoPlay loop muted playsInline className="w-full h-full object-cover" />
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="flex h-full items-center justify-center text-zinc-500">
+                <p className="text-xl">Fusión Panorámica Activa • Agrega banners o video para el videowall</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* CASO B: FUSIÓN COMPLEMENTARIA — PANTALLA CENTRO (Tríptico Video Spotlight) */}
+        {isFused && fusionLayout === 'complementary' && fusionRole === 'trio_center' && (
+          <div className="relative flex-1 w-full h-full bg-black overflow-hidden flex flex-col justify-between">
+            <div className="absolute inset-0 z-0">
+              {screen.liveVideoUrl || screen.loopVideoUrl ? (
+                isYouTubeUrl(screen.liveVideoUrl || screen.loopVideoUrl) ? (
+                  <iframe
+                    src={toYouTubeEmbed(screen.liveVideoUrl || screen.loopVideoUrl || '')}
+                    title="Spot Publicitario Central"
+                    className="w-full h-full border-0 pointer-events-none"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  />
+                ) : (
+                  <video src={screen.liveVideoUrl || screen.loopVideoUrl} autoPlay loop muted playsInline className="w-full h-full object-cover" />
+                )
+              ) : banners.length > 0 ? (
+                banners.map((banner, index) => (
+                  <div
+                    key={banner.id}
+                    className={`absolute inset-0 transition-opacity duration-1000 ${
+                      index === bannerIndex ? 'opacity-100 z-10' : 'opacity-0 z-0'
+                    }`}
+                  >
+                    <img src={banner.imageUrl} alt="Banner" className="w-full h-full object-cover" />
+                  </div>
+                ))
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-zinc-500">
+                  <p>Configura el video central o banners en el panel admin</p>
+                </div>
+              )}
+            </div>
+
+            {/* Overlay inferior con llamado o promo del día */}
+            <div className="relative z-10 p-6 bg-gradient-to-t from-black/90 via-black/40 to-transparent mt-auto flex items-end justify-between">
+              <div className="max-w-xl">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-500 text-zinc-950 font-black text-xs uppercase shadow-lg">
+                  <Sparkles className="w-3.5 h-3.5" /> Especialidad de la Casa
+                </span>
+                <h2 className="text-3xl font-black text-white mt-2 drop-shadow-md">
+                  {availableProducts[0]?.name || 'Bienvenido a ' + tenant.businessName}
+                </h2>
+                <p className="text-sm text-zinc-300 mt-1 line-clamp-1 drop-shadow">
+                  {availableProducts[0]?.description || 'Calidad y sabor insuperable todos los días'}
+                </p>
+              </div>
+              {availableProducts[0] && (
+                <div className="bg-zinc-950/80 backdrop-blur-md border border-zinc-800 p-3 rounded-2xl text-right shadow-2xl">
+                  <span className="text-xs text-zinc-400 block font-bold">Precio especial</span>
+                  <span className="text-3xl font-black text-amber-400 font-mono">
+                    ${Number(availableProducts[0].price).toFixed(2)}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* CASO C: FUSIÓN COMPLEMENTARIA — PANTALLA DERECHA (Tríptico o Díptico Promos, Postres, Bebidas & QR Grande) */}
+        {isFused && fusionLayout === 'complementary' && (fusionRole === 'trio_right' || fusionRole === 'duo_right') && (
+          <div className="flex-1 p-6 flex flex-col justify-between overflow-hidden">
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <span className="text-xs px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30 font-black uppercase tracking-wider">
+                  Postres, Bebidas & Promociones
+                </span>
+                <h2 className="text-2xl font-black text-white mt-1">Complementa Tu Experiencia</h2>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4 flex-1">
+              {currentProducts.slice(0, 4).map((product) => (
+                <div key={product.id} className="bg-zinc-900/90 rounded-3xl p-4 border border-zinc-800 flex flex-col justify-between shadow-lg">
+                  <div className="relative h-36 w-full rounded-2xl overflow-hidden mb-3 bg-zinc-800">
+                    <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover" />
                     {product.badge && (
-                      <span className="absolute top-3 right-3 bg-amber-500 text-zinc-950 text-[10px] font-black uppercase px-2.5 py-1 rounded-full shadow-lg">
+                      <span className="absolute top-2 right-2 bg-amber-500 text-zinc-950 text-[10px] font-black uppercase px-2 py-0.5 rounded-full shadow">
                         {product.badge}
                       </span>
                     )}
-                    {product.isMonthlyPromo && !product.badge && (
-                      <span className="absolute top-3 left-3 bg-rose-600 text-white text-[11px] font-extrabold uppercase px-3 py-1 rounded-full shadow-lg flex items-center gap-1">
-                        <Sparkles className="w-3 h-3" /> Promo Especial
-                      </span>
-                    )}
                   </div>
-
-                  <div className="flex-1 flex flex-col justify-between">
-                    <div>
-                      <h3 className="text-xl font-extrabold text-white line-clamp-1">{product.name}</h3>
-                      <p className="text-xs text-zinc-400 mt-1 line-clamp-2 leading-relaxed">{product.description}</p>
-                    </div>
-
-                    <div className="flex items-baseline justify-between mt-3 pt-3 border-t border-zinc-800/80">
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-3xl font-black text-amber-400 font-mono">
-                          ${Number(product.price).toFixed(2)}
-                        </span>
-                        {product.originalPrice && (
-                          <span className="text-sm font-semibold text-zinc-500 line-through font-mono">
-                            ${Number(product.originalPrice).toFixed(2)}
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-[11px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
-                        Disponible
+                  <div>
+                    <h3 className="text-lg font-black text-white line-clamp-1">{product.name}</h3>
+                    <p className="text-xs text-zinc-400 line-clamp-1 mt-0.5">{product.description}</p>
+                    <div className="flex items-baseline justify-between mt-2 pt-2 border-t border-zinc-800">
+                      <span className="text-2xl font-black text-amber-400 font-mono">
+                        ${Number(product.price).toFixed(2)}
                       </span>
+                      {product.originalPrice && (
+                        <span className="text-xs text-zinc-500 line-through font-mono">
+                          ${Number(product.originalPrice).toFixed(2)}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
               ))}
             </div>
 
-            {totalPages > 1 && (
-              <div className="flex justify-center gap-2 mt-4">
-                {Array.from({ length: totalPages }).map((_, i) => (
-                  <div
-                    key={i}
-                    className={`h-2 rounded-full transition-all duration-500 ${
-                      i === pageIndex ? 'w-10 bg-amber-500' : 'w-2 bg-zinc-700'
-                    }`}
-                  />
-                ))}
+            {/* Módulo gigante interactivo de QR en la pantalla derecha para incentivar escaneos */}
+            <div className="mt-4 p-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-zinc-900 to-amber-500/10 border border-amber-500/30 flex items-center justify-between shadow-xl">
+              <div className="space-y-1">
+                <span className="text-[11px] font-black uppercase text-amber-400 tracking-wider flex items-center gap-1.5">
+                  <Smartphone className="w-4 h-4" /> Escanea con la cámara de tu celular
+                </span>
+                <p className="text-base font-black text-white">Consulta todo el menú & activa promociones</p>
+                <p className="text-xs text-zinc-400">Pide a tu ritmo sin esperar la carta física</p>
               </div>
-            )}
+              <div className="p-2 bg-white rounded-2xl shadow-2xl flex-shrink-0">
+                <QRCodeSVG value={qrUrl} size={70} level="M" />
+              </div>
+            </div>
           </div>
         )}
 
-        {/* PLANTILLA 2: "BANNERS" (Carrusel de Gráficos 1080p) */}
-        {screen.displayMode === 'banners' && (
-          <div className="relative flex-1 w-full h-full overflow-hidden bg-black">
-            {banners.length > 0 ? (
-              banners.map((banner, index) => (
+        {/* CASO D: MODOS ESTÁNDAR O PANTALLA IZQUIERDA (Menú Principal / Catálogo) */}
+        {(!isFused || fusionLayout === 'category_split' || (isFused && (fusionRole === 'duo_left' || fusionRole === 'trio_left')) || (isFused && fusionLayout !== 'panoramic' && fusionLayout !== 'complementary')) && (
+          <>
+            {/* PLANTILLA 1: "SUPER" (Catálogo Dinámico / Pasarela) */}
+            {screen.displayMode === 'super' && (
+              <div className="flex-1 p-6 flex flex-col justify-center">
                 <div
-                  key={banner.id}
-                  className={`absolute inset-0 transition-opacity duration-1000 ${
-                    index === bannerIndex ? 'opacity-100 z-10' : 'opacity-0 z-0'
+                  className={`grid gap-5 h-full ${
+                    isPortrait ? 'grid-cols-2 grid-rows-2' : 'grid-cols-3 grid-rows-2'
                   }`}
                 >
-                  <img src={banner.imageUrl} alt={`Banner ${index + 1}`} className="w-full h-full object-cover" />
-                </div>
-              ))
-            ) : (
-              <div className="flex h-full items-center justify-center text-zinc-500">
-                <p className="text-xl">Sin banners cargados en el panel</p>
-              </div>
-            )}
-          </div>
-        )}
+                  {currentProducts.map((product) => (
+                    <div
+                      key={product.id}
+                      className="group relative flex flex-col justify-between bg-zinc-900/80 rounded-3xl p-4 border border-zinc-800/90 shadow-2xl overflow-hidden transition-all duration-500 transform hover:scale-[1.01]"
+                    >
+                      <div className="relative w-full h-44 rounded-2xl overflow-hidden mb-3 bg-zinc-800">
+                        <img
+                          src={product.imageUrl}
+                          alt={product.name}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                        />
+                        {product.badge && (
+                          <span className="absolute top-3 right-3 bg-amber-500 text-zinc-950 text-[10px] font-black uppercase px-2.5 py-1 rounded-full shadow-lg">
+                            {product.badge}
+                          </span>
+                        )}
+                        {product.isMonthlyPromo && !product.badge && (
+                          <span className="absolute top-3 left-3 bg-rose-600 text-white text-[11px] font-extrabold uppercase px-3 py-1 rounded-full shadow-lg flex items-center gap-1">
+                            <Sparkles className="w-3 h-3" /> Promo Especial
+                          </span>
+                        )}
+                      </div>
 
-        {/* PLANTILLA 3: "CADENA" (50% Video en Bucle + 50% Menú en Vivo) */}
-        {screen.displayMode === 'cadena' && (
-          <div className={`flex-1 flex ${isPortrait ? 'flex-col' : 'flex-row'} p-4 gap-4 overflow-hidden`}>
-            <div className={`${isPortrait ? 'h-1/2 w-full' : 'w-1/2 h-full'} rounded-3xl overflow-hidden relative bg-black shadow-2xl border border-zinc-800`}>
-              {screen.loopVideoUrl ? (
-                isYouTubeUrl(screen.loopVideoUrl) ? (
-                  <iframe
-                    src={toYouTubeEmbed(screen.loopVideoUrl)}
-                    title="Video Especialidad en Bucle"
-                    className="w-full h-full border-0 pointer-events-none"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  />
-                ) : (
-                  <video src={screen.loopVideoUrl} autoPlay loop muted playsInline className="w-full h-full object-cover" />
-                )
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-zinc-500">
-                  <p>Configura la URL del video en bucle en el panel</p>
-                </div>
-              )}
-              <div className="absolute top-4 left-4 bg-zinc-950/70 backdrop-blur-md px-3 py-1.5 rounded-xl border border-zinc-800 flex items-center gap-2 text-xs font-bold text-amber-400 pointer-events-none">
-                <VolumeX className="w-4 h-4" /> Especialidad del Día
-              </div>
-            </div>
+                      <div className="flex-1 flex flex-col justify-between">
+                        <div>
+                          <h3 className="text-xl font-extrabold text-white line-clamp-1">{product.name}</h3>
+                          <p className="text-xs text-zinc-400 mt-1 line-clamp-2 leading-relaxed">{product.description}</p>
+                        </div>
 
-            <div className={`${isPortrait ? 'h-1/2 w-full' : 'w-1/2 h-full'} flex flex-col justify-between overflow-y-auto`}>
-              <div className="grid grid-cols-2 gap-3">
-                {currentProducts.slice(0, 4).map((product) => (
-                  <div key={product.id} className="bg-zinc-900/90 rounded-2xl p-3 border border-zinc-800 flex flex-col justify-between">
-                    <div className="relative h-28 w-full rounded-xl overflow-hidden mb-2">
-                      <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover" />
-                      {product.badge && (
-                        <span className="absolute top-2 right-2 bg-amber-500 text-zinc-950 text-[9px] font-black uppercase px-2 py-0.5 rounded-full shadow">
-                          {product.badge}
-                        </span>
-                      )}
-                    </div>
-                    <div>
-                      <h4 className="font-extrabold text-white text-base line-clamp-1">{product.name}</h4>
-                      <div className="flex items-baseline justify-between mt-2">
-                        <span className="text-2xl font-black text-amber-400 font-mono">
-                          ${Number(product.price).toFixed(2)}
-                        </span>
+                        <div className="flex items-baseline justify-between mt-3 pt-3 border-t border-zinc-800/80">
+                          <div className="flex items-baseline gap-2">
+                            <span className="text-3xl font-black text-amber-400 font-mono">
+                              ${Number(product.price).toFixed(2)}
+                            </span>
+                            {product.originalPrice && (
+                              <span className="text-sm font-semibold text-zinc-500 line-through font-mono">
+                                ${Number(product.originalPrice).toFixed(2)}
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
+                            Disponible
+                          </span>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* PLANTILLA 4: "REPRODUCTOR" (Video Web + Picture-in-Picture) */}
-        {screen.displayMode === 'reproductor' && (
-          <div className="relative flex-1 w-full h-full bg-black overflow-hidden">
-            <div
-              className={`transition-all duration-700 ease-in-out ${
-                isPipActive
-                  ? 'absolute top-6 right-6 w-96 h-56 z-20 rounded-2xl shadow-2xl border-2 border-amber-500 overflow-hidden'
-                  : 'absolute inset-0 w-full h-full z-10'
-              }`}
-            >
-              {screen.liveVideoUrl ? (
-                <iframe
-                  src={toYouTubeEmbed(screen.liveVideoUrl)}
-                  title="Reproductor en Vivo"
-                  className="w-full h-full border-0 pointer-events-none"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-zinc-500">
-                  <p>Configura la URL de transmisión o YouTube en el panel</p>
+                  ))}
                 </div>
-              )}
-            </div>
 
-            {isPipActive && (
-              <div className="absolute inset-0 z-10 p-10 flex flex-col justify-center bg-zinc-950/95 backdrop-blur-xl animate-fadeIn">
-                <div className="max-w-2xl">
-                  <span className="bg-amber-500 text-zinc-950 font-black px-4 py-1.5 rounded-xl uppercase text-sm tracking-wider">
-                    Sugerencia del Chef
-                  </span>
-                  <h2 className="text-5xl font-black text-white mt-4 leading-tight">
-                    {availableProducts[0]?.name || 'Prueba nuestras especialidades'}
-                  </h2>
-                  <p className="text-zinc-300 text-lg mt-3 leading-relaxed">{availableProducts[0]?.description}</p>
-                  <p className="text-6xl font-black text-amber-400 font-mono mt-6">
-                    ${Number(availableProducts[0]?.price || 0).toFixed(2)}
-                  </p>
+                {totalPages > 1 && (
+                  <div className="flex justify-center gap-2 mt-4">
+                    {Array.from({ length: totalPages }).map((_, i) => (
+                      <div
+                        key={i}
+                        className={`h-2 rounded-full transition-all duration-500 ${
+                          i === pageIndex ? 'w-10 bg-amber-500' : 'w-2 bg-zinc-700'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* PLANTILLA 2: "BANNERS" (Carrusel de Gráficos 1080p) */}
+            {screen.displayMode === 'banners' && (
+              <div className="relative flex-1 w-full h-full overflow-hidden bg-black">
+                {banners.length > 0 ? (
+                  banners.map((banner, index) => (
+                    <div
+                      key={banner.id}
+                      className={`absolute inset-0 transition-opacity duration-1000 ${
+                        index === bannerIndex ? 'opacity-100 z-10' : 'opacity-0 z-0'
+                      }`}
+                    >
+                      <img src={banner.imageUrl} alt={`Banner ${index + 1}`} className="w-full h-full object-cover" />
+                    </div>
+                  ))
+                ) : (
+                  <div className="flex h-full items-center justify-center text-zinc-500">
+                    <p className="text-xl">Sin banners cargados en el panel</p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* PLANTILLA 3: "CADENA" (50% Video en Bucle + 50% Menú en Vivo) */}
+            {screen.displayMode === 'cadena' && (
+              <div className={`flex-1 flex ${isPortrait ? 'flex-col' : 'flex-row'} p-4 gap-4 overflow-hidden`}>
+                <div className={`${isPortrait ? 'h-1/2 w-full' : 'w-1/2 h-full'} rounded-3xl overflow-hidden relative bg-black shadow-2xl border border-zinc-800`}>
+                  {screen.loopVideoUrl ? (
+                    isYouTubeUrl(screen.loopVideoUrl) ? (
+                      <iframe
+                        src={toYouTubeEmbed(screen.loopVideoUrl)}
+                        title="Video Especialidad en Bucle"
+                        className="w-full h-full border-0 pointer-events-none"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      />
+                    ) : (
+                      <video src={screen.loopVideoUrl} autoPlay loop muted playsInline className="w-full h-full object-cover" />
+                    )
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-zinc-500">
+                      <p>Configura la URL del video en bucle en el panel</p>
+                    </div>
+                  )}
+                  <div className="absolute top-4 left-4 bg-zinc-950/70 backdrop-blur-md px-3 py-1.5 rounded-xl border border-zinc-800 flex items-center gap-2 text-xs font-bold text-amber-400 pointer-events-none">
+                    <VolumeX className="w-4 h-4" /> Especialidad del Día
+                  </div>
+                </div>
+
+                <div className={`${isPortrait ? 'h-1/2 w-full' : 'w-1/2 h-full'} flex flex-col justify-between overflow-y-auto`}>
+                  <div className="grid grid-cols-2 gap-3">
+                    {currentProducts.slice(0, 4).map((product) => (
+                      <div key={product.id} className="bg-zinc-900/90 rounded-2xl p-3 border border-zinc-800 flex flex-col justify-between">
+                        <div className="relative h-28 w-full rounded-xl overflow-hidden mb-2">
+                          <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover" />
+                          {product.badge && (
+                            <span className="absolute top-2 right-2 bg-amber-500 text-zinc-950 text-[9px] font-black uppercase px-2 py-0.5 rounded-full shadow">
+                              {product.badge}
+                            </span>
+                          )}
+                        </div>
+                        <div>
+                          <h4 className="font-extrabold text-white text-base line-clamp-1">{product.name}</h4>
+                          <div className="flex items-baseline justify-between mt-2">
+                            <span className="text-2xl font-black text-amber-400 font-mono">
+                              ${Number(product.price).toFixed(2)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}
-          </div>
+
+            {/* PLANTILLA 4: "REPRODUCTOR" (Video Web + Picture-in-Picture) */}
+            {screen.displayMode === 'reproductor' && (
+              <div className="relative flex-1 w-full h-full bg-black overflow-hidden">
+                <div
+                  className={`transition-all duration-700 ease-in-out ${
+                    isPipActive
+                      ? 'absolute top-6 right-6 w-96 h-56 z-20 rounded-2xl shadow-2xl border-2 border-amber-500 overflow-hidden'
+                      : 'absolute inset-0 w-full h-full z-10'
+                  }`}
+                >
+                  {screen.liveVideoUrl ? (
+                    <iframe
+                      src={toYouTubeEmbed(screen.liveVideoUrl)}
+                      title="Reproductor en Vivo"
+                      className="w-full h-full border-0 pointer-events-none"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-zinc-500">
+                      <p>Configura la URL de transmisión o YouTube en el panel</p>
+                    </div>
+                  )}
+                </div>
+
+                {isPipActive && (
+                  <div className="absolute inset-0 z-10 p-10 flex flex-col justify-center bg-zinc-950/95 backdrop-blur-xl animate-fadeIn">
+                    <div className="max-w-2xl">
+                      <span className="bg-amber-500 text-zinc-950 font-black px-4 py-1.5 rounded-xl uppercase text-sm tracking-wider">
+                        Sugerencia del Chef
+                      </span>
+                      <h2 className="text-5xl font-black text-white mt-4 leading-tight">
+                        {availableProducts[0]?.name || 'Prueba nuestras especialidades'}
+                      </h2>
+                      <p className="text-zinc-300 text-lg mt-3 leading-relaxed">{availableProducts[0]?.description}</p>
+                      <p className="text-6xl font-black text-amber-400 font-mono mt-6">
+                        ${Number(availableProducts[0]?.price || 0).toFixed(2)}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
         )}
       </section>
 

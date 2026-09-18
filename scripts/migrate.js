@@ -2,10 +2,32 @@ const fs = require("fs");
 const path = require("path");
 const { Pool } = require("pg");
 
+// Cargar automáticamente .env.local o .env si no está en process.env
+if (!process.env.DATABASE_URL) {
+  const envFiles = [".env.local", ".env"];
+  for (const file of envFiles) {
+    const envPath = path.join(__dirname, "..", file);
+    if (fs.existsSync(envPath)) {
+      const content = fs.readFileSync(envPath, "utf8");
+      for (const line of content.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (trimmed && !trimmed.startsWith("#") && trimmed.includes("=")) {
+          const [key, ...rest] = trimmed.split("=");
+          const val = rest.join("=").replace(/^["'](.*)["']$/, "$1").trim();
+          if (!process.env[key.trim()]) {
+            process.env[key.trim()] = val;
+          }
+        }
+      }
+      if (process.env.DATABASE_URL) break;
+    }
+  }
+}
+
 async function runMigrations() {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
-    console.error("ERROR: DATABASE_URL no encontrada en las variables de entorno.");
+    console.error("ERROR: DATABASE_URL no encontrada en .env.local ni en las variables de entorno.");
     console.log("Ejemplo: DATABASE_URL=postgresql://postgres:password@localhost:5432/pantalla_tv");
     process.exit(1);
   }

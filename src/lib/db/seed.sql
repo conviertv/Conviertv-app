@@ -77,6 +77,40 @@ VALUES
   TRUE,
   TRUE,
   '🍻 2x1 en Cervezas Nacionales de 5pm a 8pm • Paquetes taqueros para grupos'
+),
+(
+  'screen-bl-1',
+  'tenant-2',
+  'Pantalla 1 - Mostrador Hamburguesas',
+  'TV-7712',
+  TRUE,
+  'super',
+  'landscape',
+  8,
+  '',
+  '',
+  3,
+  15,
+  TRUE,
+  TRUE,
+  '🍔 ¡Bienvenidos a Burger Lab Craft! • Las mejores smash burgers con carne 100% Angus • Pregunta por nuestro combo del día'
+),
+(
+  'screen-bl-2',
+  'tenant-2',
+  'Pantalla 2 - Terraza y Cervezas',
+  'TV-7713',
+  FALSE,
+  'banners',
+  'landscape',
+  6,
+  '',
+  '',
+  2,
+  20,
+  TRUE,
+  FALSE,
+  ''
 )
 ON CONFLICT (id) DO NOTHING;
 

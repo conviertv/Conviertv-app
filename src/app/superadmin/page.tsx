@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import Link from 'next/link';
+import { ThemeToggle } from '@/lib/theme';
 
 export default function SuperAdminPage() {
   const [tenants, setTenants] = useState<Tenant[]>([]);
@@ -188,20 +189,22 @@ export default function SuperAdminPage() {
   };
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 font-sans pb-16">
+    <div className="admin-theme min-h-screen bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 font-sans pb-16 transition-colors duration-200">
       {/* HEADER SUPERADMIN */}
-      <header className="bg-zinc-900 border-b border-zinc-800 px-6 py-4 flex items-center justify-between sticky top-0 z-30">
+      <header className="bg-white dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 px-6 py-4 flex items-center justify-between sticky top-0 z-30 transition-colors duration-200 shadow-sm">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400">
+          <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-500">
             <ShieldCheck className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-base font-black text-white">Panel Maestro de Licencias (SuperAdmin)</h1>
-            <p className="text-xs text-zinc-400">Administración de cuentas, suscripciones anuales y add-ons</p>
+            <h1 className="text-base font-black text-slate-900 dark:text-white">Panel Maestro de Licencias (SuperAdmin)</h1>
+            <p className="text-xs text-slate-500 dark:text-zinc-400">Administración de cuentas, suscripciones anuales y add-ons</p>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
+          <ThemeToggle variant="pill" size="md" />
+
           <button
             onClick={handleOpenCreateModal}
             className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black transition shadow-lg shadow-amber-500/20 active:scale-95"
@@ -210,12 +213,12 @@ export default function SuperAdminPage() {
           </button>
           <button
             onClick={handleResetDefaults}
-            className="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white text-xs font-bold border border-zinc-700 transition"
+            className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-300 dark:hover:text-white text-xs font-bold border border-slate-200 dark:border-zinc-700 transition"
             title="Recargar datos demo"
           >
             Restaurar Datos Demo
           </button>
-          <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">
+          <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">
             PostgreSQL: Activo
           </span>
         </div>
@@ -224,8 +227,8 @@ export default function SuperAdminPage() {
       {/* CONTENIDO */}
       <main className="max-w-4xl mx-auto p-6 space-y-6">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-black text-white flex items-center gap-2">
-            <Building className="w-5 h-5 text-amber-400" /> Clientes y Sucursales ({tenants.length})
+          <h2 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+            <Building className="w-5 h-5 text-amber-500" /> Clientes y Sucursales ({tenants.length})
           </h2>
           <button
             onClick={handleOpenCreateModal}
@@ -239,43 +242,43 @@ export default function SuperAdminPage() {
           {tenants.map((t) => (
             <div
               key={t.id}
-              className="bg-zinc-900 border border-zinc-800 rounded-3xl p-5 shadow-xl hover:border-zinc-700 transition"
+              className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-5 shadow-sm dark:shadow-xl hover:border-amber-500/40 dark:hover:border-zinc-700 transition"
             >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-800">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-zinc-800">
                 <div>
                   <div className="flex items-center gap-2">
-                    <h3 className="text-lg font-black text-white">{t.businessName}</h3>
+                    <h3 className="text-lg font-black text-slate-900 dark:text-white">{t.businessName}</h3>
                     <span
                       className={`text-[11px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border ${
                         t.licenseStatus === 'active'
-                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                          : 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/30'
+                          : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/30'
                       }`}
                     >
                       {t.licenseStatus === 'active' ? 'Licencia Activa' : 'Prueba 14 Días'}
                     </span>
                   </div>
-                  <p className="text-xs text-zinc-400 mt-1">
-                    Slug: <code className="text-amber-400 font-mono">/{t.slug}</code> • Email:{' '}
-                    <span className="text-zinc-300">{t.ownerEmail}</span>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
+                    Slug: <code className="text-amber-600 dark:text-amber-400 font-mono font-bold">/{t.slug}</code> • Email:{' '}
+                    <span className="text-slate-700 dark:text-zinc-300 font-medium">{t.ownerEmail}</span>
                   </p>
-                  <div className="flex items-center gap-3 mt-1">
-                    <p className="text-xs font-mono text-zinc-500">
-                      Licencia: <span className="text-zinc-400">{t.licenseKey}</span>
+                  <div className="flex items-center gap-3 mt-1.5">
+                    <p className="text-xs font-mono text-slate-400 dark:text-zinc-500">
+                      Licencia: <span className="text-slate-700 dark:text-zinc-400 font-semibold">{t.licenseKey}</span>
                     </p>
-                    <div className="flex items-center gap-1 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-md">
-                      <Lock className="w-3 h-3 text-amber-400" />
-                      <span className="text-[11px] font-mono font-black text-amber-400">
+                    <div className="flex items-center gap-1 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 px-2 py-0.5 rounded-md">
+                      <Lock className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                      <span className="text-[11px] font-mono font-black text-amber-700 dark:text-amber-400">
                         PIN: {t.adminPin || '123456'}
                       </span>
                       <button
                         type="button"
                         onClick={() => handleCopyPin(t.adminPin || '123456')}
-                        className="ml-1 text-zinc-400 hover:text-amber-400 transition"
+                        className="ml-1 text-slate-400 hover:text-amber-600 dark:text-zinc-400 dark:hover:text-amber-400 transition"
                         title="Copiar PIN"
                       >
                         {copiedPin === (t.adminPin || '123456') ? (
-                          <Check className="w-3 h-3 text-emerald-400" />
+                          <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                         ) : (
                           <Copy className="w-3 h-3" />
                         )}
@@ -288,28 +291,28 @@ export default function SuperAdminPage() {
                   <Link
                     href={`/tv/${t.slug}`}
                     target="_blank"
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-200"
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200/80 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 dark:border-transparent text-xs font-bold transition"
                   >
-                    <Tv className="w-3.5 h-3.5 text-amber-400" /> TV
-                    <ExternalLink className="w-3 h-3 text-zinc-500" />
+                    <Tv className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> TV
+                    <ExternalLink className="w-3 h-3 text-slate-400 dark:text-zinc-500" />
                   </Link>
 
                   <Link
                     href={`/admin/${t.slug}`}
                     target="_blank"
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-200"
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200/80 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 dark:border-transparent text-xs font-bold transition"
                   >
-                    <Smartphone className="w-3.5 h-3.5 text-amber-400" /> Admin
-                    <ExternalLink className="w-3 h-3 text-zinc-500" />
+                    <Smartphone className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> Admin
+                    <ExternalLink className="w-3 h-3 text-slate-400 dark:text-zinc-500" />
                   </Link>
 
                   <Link
                     href={`/m/${t.slug}`}
                     target="_blank"
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-200"
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200/80 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 dark:border-transparent text-xs font-bold transition"
                   >
-                    <QrCode className="w-3.5 h-3.5 text-amber-400" /> Menú QR
-                    <ExternalLink className="w-3 h-3 text-zinc-500" />
+                    <QrCode className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> Menú QR
+                    <ExternalLink className="w-3 h-3 text-slate-400 dark:text-zinc-500" />
                   </Link>
                 </div>
               </div>
@@ -317,12 +320,12 @@ export default function SuperAdminPage() {
               {/* PANEL DE CONTROL DE LA CUENTA */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
                 {/* Control 1: Activar / Renovar 365 días */}
-                <div className="bg-zinc-950 p-3.5 rounded-2xl border border-zinc-800/90 flex flex-col justify-between">
+                <div className="bg-slate-50 dark:bg-zinc-950 p-3.5 rounded-2xl border border-slate-200 dark:border-zinc-800/90 flex flex-col justify-between">
                   <div>
-                    <span className="text-xs font-bold text-zinc-400 flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-amber-400" /> Suscripción Anual ($1,500)
+                    <span className="text-xs font-bold text-slate-700 dark:text-zinc-400 flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> Suscripción Anual ($1,500)
                     </span>
-                    <p className="text-[11px] text-zinc-500 mt-1">
+                    <p className="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">
                       {t.licenseStatus === 'active'
                         ? `Vence: ${new Date(t.licenseExpiresAt || '').toLocaleDateString()}`
                         : `Prueba termina: ${new Date(t.trialEndsAt).toLocaleDateString()}`}
@@ -337,12 +340,12 @@ export default function SuperAdminPage() {
                 </div>
 
                 {/* Control 2: Módulo Premium (CADENA y REPRODUCTOR) */}
-                <div className="bg-zinc-950 p-3.5 rounded-2xl border border-zinc-800/90 flex flex-col justify-between">
+                <div className="bg-slate-50 dark:bg-zinc-950 p-3.5 rounded-2xl border border-slate-200 dark:border-zinc-800/90 flex flex-col justify-between">
                   <div>
-                    <span className="text-xs font-bold text-zinc-400 flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-amber-400" /> Módulo Premium
+                    <span className="text-xs font-bold text-slate-700 dark:text-zinc-400 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> Módulo Premium
                     </span>
-                    <p className="text-[11px] text-zinc-500 mt-1">
+                    <p className="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">
                       Habilita plantillas CADENA (Video en bucle) y REPRODUCTOR (Comedor).
                     </p>
                   </div>
@@ -351,7 +354,7 @@ export default function SuperAdminPage() {
                     className={`mt-3 w-full py-2 rounded-xl font-extrabold text-xs transition ${
                       t.isPremiumEnabled
                         ? 'bg-amber-500 text-zinc-950 hover:bg-amber-400'
-                        : 'bg-zinc-800 text-zinc-400 hover:text-white'
+                        : 'bg-slate-200 hover:bg-slate-300 text-slate-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:text-white'
                     }`}
                   >
                     {t.isPremiumEnabled ? 'Premium Habilitado' : 'Activar Premium'}
@@ -359,18 +362,18 @@ export default function SuperAdminPage() {
                 </div>
 
                 {/* Control 3: Cupo de Banners */}
-                <div className="bg-zinc-950 p-3.5 rounded-2xl border border-zinc-800/90 flex flex-col justify-between">
+                <div className="bg-slate-50 dark:bg-zinc-950 p-3.5 rounded-2xl border border-slate-200 dark:border-zinc-800/90 flex flex-col justify-between">
                   <div>
-                    <span className="text-xs font-bold text-zinc-400 flex items-center gap-1.5">
-                      <PlusCircle className="w-3.5 h-3.5 text-amber-400" /> Cupo de Banners ($25 c/u)
+                    <span className="text-xs font-bold text-slate-700 dark:text-zinc-400 flex items-center gap-1.5">
+                      <PlusCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> Cupo de Banners ($25 c/u)
                     </span>
-                    <p className="text-[11px] text-zinc-500 mt-1">
-                      Cupo actual: <strong className="text-white font-mono">{t.maxBanners} imágenes</strong>
+                    <p className="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">
+                      Cupo actual: <strong className="text-slate-900 dark:text-white font-mono">{t.maxBanners} imágenes</strong>
                     </p>
                   </div>
                   <button
                     onClick={() => handleAddQuota(t.id, t.maxBanners)}
-                    className="mt-3 w-full py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-amber-400 border border-amber-500/20 font-extrabold text-xs transition"
+                    className="mt-3 w-full py-2 rounded-xl bg-slate-200/80 hover:bg-slate-200 text-slate-800 border border-slate-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-amber-400 dark:border-amber-500/20 font-extrabold text-xs transition"
                   >
                     +5 Espacios de Banner
                   </button>
@@ -383,21 +386,21 @@ export default function SuperAdminPage() {
 
       {/* MODAL: DAR DE ALTA NUEVO NEGOCIO */}
       {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-150">
-          <div className="bg-zinc-900 border border-zinc-700/80 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 overflow-y-auto max-h-[90vh]">
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 dark:bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700/80 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 overflow-y-auto max-h-[90vh]">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-zinc-800 pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                <div className="w-9 h-9 rounded-2xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-500">
                   <Plus className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-white">Dar de Alta Nuevo Negocio</h3>
-                  <p className="text-[11px] text-zinc-400">Crea la cuenta, asigna el PIN y genera sus 3 pantallas</p>
+                  <h3 className="text-base font-black text-slate-900 dark:text-white">Dar de Alta Nuevo Negocio</h3>
+                  <p className="text-[11px] text-slate-500 dark:text-zinc-400">Crea la cuenta, asigna el PIN y genera sus 3 pantallas</p>
                 </div>
               </div>
               <button
                 onClick={() => setIsCreateModalOpen(false)}
-                className="p-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white transition"
+                className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-400 dark:hover:text-white transition"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -405,53 +408,53 @@ export default function SuperAdminPage() {
 
             <form onSubmit={handleCreateTenant} className="space-y-4">
               {createError && (
-                <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs font-bold">
+                <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-bold">
                   {createError}
                 </div>
               )}
 
               {/* Nombre del Negocio */}
               <div className="space-y-1">
-                <label className="text-xs font-bold text-zinc-300">Nombre del Negocio / Restaurante *</label>
+                <label className="text-xs font-bold text-slate-700 dark:text-zinc-300">Nombre del Negocio / Restaurante *</label>
                 <input
                   type="text"
                   required
                   value={form.businessName}
                   onChange={(e) => handleNameChange(e.target.value)}
                   placeholder="Ej: Cafetería San Ángel"
-                  className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-amber-400 transition"
+                  className="w-full bg-slate-50 dark:bg-zinc-950 border border-slate-300 dark:border-zinc-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:border-amber-500 transition"
                 />
               </div>
 
               {/* Slug / URL Identificador */}
               <div className="space-y-1">
-                <label className="text-xs font-bold text-zinc-300">Slug de URL (identificador único) *</label>
-                <div className="flex items-center bg-zinc-950 border border-zinc-700 rounded-xl px-3.5 py-2 focus-within:border-amber-400 transition">
-                  <span className="text-xs text-zinc-500 select-none mr-1">/</span>
+                <label className="text-xs font-bold text-slate-700 dark:text-zinc-300">Slug de URL (identificador único) *</label>
+                <div className="flex items-center bg-slate-50 dark:bg-zinc-950 border border-slate-300 dark:border-zinc-700 rounded-xl px-3.5 py-2 focus-within:border-amber-500 transition">
+                  <span className="text-xs text-slate-400 dark:text-zinc-500 select-none mr-1">/</span>
                   <input
                     type="text"
                     required
                     value={form.slug}
                     onChange={(e) => setForm({ ...form, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })}
                     placeholder="cafeteria-san-angel"
-                    className="w-full bg-transparent text-xs text-amber-400 font-mono focus:outline-none"
+                    className="w-full bg-transparent text-xs text-amber-600 dark:text-amber-400 font-mono font-bold focus:outline-none"
                   />
                 </div>
-                <p className="text-[10px] text-zinc-500">
-                  URLs generadas: <span className="text-zinc-400">/admin/{form.slug || '...'}</span> y <span className="text-zinc-400">/tv/{form.slug || '...'}</span>
+                <p className="text-[10px] text-slate-400 dark:text-zinc-500">
+                  URLs generadas: <span className="text-slate-600 dark:text-zinc-400">/admin/{form.slug || '...'}</span> y <span className="text-slate-600 dark:text-zinc-400">/tv/{form.slug || '...'}</span>
                 </p>
               </div>
 
               {/* PIN de Acceso (6 dígitos) */}
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-zinc-300 flex items-center gap-1.5">
-                    <Lock className="w-3.5 h-3.5 text-amber-400" /> PIN de Acceso Admin (6 dígitos) *
+                  <label className="text-xs font-bold text-slate-700 dark:text-zinc-300 flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> PIN de Acceso Admin (6 dígitos) *
                   </label>
                   <button
                     type="button"
                     onClick={generateRandomPin}
-                    className="text-[10px] text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1"
+                    className="text-[10px] text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 font-bold flex items-center gap-1"
                   >
                     <RefreshCw className="w-3 h-3" /> Generar al azar
                   </button>
@@ -463,31 +466,31 @@ export default function SuperAdminPage() {
                   value={form.adminPin}
                   onChange={(e) => setForm({ ...form, adminPin: e.target.value.replace(/\D/g, '') })}
                   placeholder="123456"
-                  className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold tracking-widest text-amber-400 focus:outline-none focus:border-amber-400 text-center transition"
+                  className="w-full bg-slate-50 dark:bg-zinc-950 border border-slate-300 dark:border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold tracking-widest text-amber-600 dark:text-amber-400 focus:outline-none focus:border-amber-500 text-center transition"
                 />
               </div>
 
               {/* Email del Dueño */}
               <div className="space-y-1">
-                <label className="text-xs font-bold text-zinc-300">Email de Contacto del Dueño</label>
+                <label className="text-xs font-bold text-slate-700 dark:text-zinc-300">Email de Contacto del Dueño</label>
                 <input
                   type="email"
                   value={form.ownerEmail}
                   onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })}
                   placeholder="contacto@restaurante.com"
-                  className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-amber-400 transition"
+                  className="w-full bg-slate-50 dark:bg-zinc-950 border border-slate-300 dark:border-zinc-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:border-amber-500 transition"
                 />
               </div>
 
               {/* Teléfono */}
               <div className="space-y-1">
-                <label className="text-xs font-bold text-zinc-300">Teléfono / WhatsApp</label>
+                <label className="text-xs font-bold text-slate-700 dark:text-zinc-300">Teléfono / WhatsApp</label>
                 <input
                   type="tel"
                   value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
                   placeholder="+52 55 1234 5678"
-                  className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-amber-400 transition"
+                  className="w-full bg-slate-50 dark:bg-zinc-950 border border-slate-300 dark:border-zinc-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:border-amber-500 transition"
                 />
               </div>
 
@@ -498,8 +501,8 @@ export default function SuperAdminPage() {
                   onClick={() => setForm({ ...form, licenseStatus: 'active' })}
                   className={`p-2.5 rounded-xl border text-xs font-bold transition flex flex-col items-center gap-1 ${
                     form.licenseStatus === 'active'
-                      ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400'
-                      : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:border-zinc-700'
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-500/20 dark:border-emerald-500/50 dark:text-emerald-400'
+                      : 'bg-slate-50 border-slate-200 text-slate-600 dark:bg-zinc-950 dark:border-zinc-800 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700'
                   }`}
                 >
                   <span>Licencia Anual ($1,500)</span>
@@ -510,8 +513,8 @@ export default function SuperAdminPage() {
                   onClick={() => setForm({ ...form, licenseStatus: 'trial' })}
                   className={`p-2.5 rounded-xl border text-xs font-bold transition flex flex-col items-center gap-1 ${
                     form.licenseStatus === 'trial'
-                      ? 'bg-amber-500/20 border-amber-500/50 text-amber-400'
-                      : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:border-zinc-700'
+                      ? 'bg-amber-50 border-amber-300 text-amber-800 dark:bg-amber-500/20 dark:border-amber-500/50 dark:text-amber-400'
+                      : 'bg-slate-50 border-slate-200 text-slate-600 dark:bg-zinc-950 dark:border-zinc-800 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700'
                   }`}
                 >
                   <span>Periodo de Prueba</span>
@@ -519,11 +522,11 @@ export default function SuperAdminPage() {
                 </button>
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-zinc-800">
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-zinc-800">
                 <button
                   type="button"
                   onClick={() => setIsCreateModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-bold transition"
+                  className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-300 text-xs font-bold transition"
                 >
                   Cancelar
                 </button>
