@@ -32,6 +32,7 @@ export interface Tenant {
   totalQrScans: number;
   adminPin: string;          // PIN de 6 dígitos para acceso al panel admin
   createdAt: string;
+  isLicenseExpired?: boolean; // Calculado dinámicamente según fechas
 }
 
 export interface Screen {

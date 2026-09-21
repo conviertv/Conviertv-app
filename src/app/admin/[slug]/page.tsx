@@ -45,10 +45,13 @@ import {
   Copy,
   Unlink,
   Check,
+  AlertTriangle,
+  MessageCircle,
 } from 'lucide-react';
 import Link from 'next/link';
 import { ThemeToggle } from '@/lib/theme';
 import { MediaUpload } from '@/components/MediaUpload';
+import { checkTenantLicense, getRenewalWhatsAppUrl } from '@/lib/license';
 
 // Convierte cualquier formato de URL de YouTube al formato embed requerido por iframes
 function toYouTubeEmbed(url: string): string {
@@ -581,6 +584,9 @@ function AdminDashboard({ slug }: { slug: string }) {
   const [banners, setBanners] = useState<PromoBanner[]>([]);
   const [mobilePromo, setMobilePromo] = useState<MobilePromoConfig | null>(null);
 
+  // Métricas — historial de escaneos QR por día
+  const [dailyQrScans, setDailyQrScans] = useState<{ date: string; count: number }[]>([]);
+
   const [activeTab, setActiveTab] = useState<'products' | 'categories' | 'screens' | 'banners' | 'mobile' | 'stats'>('products');
 
   // Filtros de productos
@@ -646,6 +652,10 @@ function AdminDashboard({ slug }: { slug: string }) {
     setTimeout(() => setFeedbackMsg(''), 3000);
   };
 
+  // Onboarding: se muestra cuando el tenant no tiene productos O no tiene pantallas.
+  // Se oculta al cerrar manualmente (sessionStorage para no volver a molestar en la misma sesión).
+  const [showOnboarding, setShowOnboarding] = useState(false);
+
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const loadData = async () => {
@@ -697,11 +707,50 @@ function AdminDashboard({ slug }: { slug: string }) {
     loadData();
   }, [slug]);
 
+  // Carga el historial de QR solo cuando el usuario abre la pestaña de métricas
+  useEffect(() => {
+    if (activeTab !== 'stats') return;
+    const t = tenants.find((x) => x.id === activeTenantId);
+    if (!t) return;
+    fetch(`/api/qr-scan/${t.id}/history?days=30`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (Array.isArray(data)) setDailyQrScans(data);
+      })
+      .catch(() => {/* tabla puede no existir aún si no se corrió la migración */});
+  }, [activeTab, activeTenantId]);
+
+  // Muestra el onboarding cuando el tenant no tiene productos o no tiene pantallas emparejadas,
+  // a menos que el usuario ya lo haya descartado en esta sesión.
+  useEffect(() => {
+    if (!activeTenantId) return;
+    const dismissed = sessionStorage.getItem(`onboarding-dismissed-${activeTenantId}`);
+    if (dismissed) return;
+    const noProducts = products.length === 0;
+    const noPaired  = screens.every((s) => !s.isPaired);
+    if (noProducts || noPaired) setShowOnboarding(true);
+  }, [activeTenantId, products.length, screens.length]);
+
   const currentTenant = tenants.find((t) => t.id === activeTenantId);
   const currentScreen = screens.find((s) => s.id === selectedScreenId) || screens[0];
 
+  // Candado de licencia vencida
+  const licenseInfo = currentTenant ? checkTenantLicense(currentTenant) : null;
+  const isLicenseExpired = licenseInfo?.isExpired ?? false;
+
+  const checkLicenseGuard = (): boolean => {
+    if (isLicenseExpired && currentTenant) {
+      alert(
+        `La suscripción para "${currentTenant.businessName}" ha vencido.\n\nPara realizar cambios y reactivar tus pantallas, renueva tu membresía anual con ConvierTV.`
+      );
+      return false;
+    }
+    return true;
+  };
+
   // Manejadores de Producto
   const handleOpenProductModal = (product?: Product) => {
+    if (!checkLicenseGuard()) return;
     if (product) {
       setEditingProduct(product);
       setProdForm({
@@ -736,6 +785,7 @@ function AdminDashboard({ slug }: { slug: string }) {
 
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!checkLicenseGuard()) return;
     if (!currentTenant) return;
     const priceNum = parseFloat(prodForm.price);
     if (!prodForm.name || isNaN(priceNum)) {
@@ -788,6 +838,7 @@ function AdminDashboard({ slug }: { slug: string }) {
   };
 
   const handleDeleteProduct = async (productId: string, name: string) => {
+    if (!checkLicenseGuard()) return;
     await fetch(`/api/products/${productId}`, { method: 'DELETE' });
     await loadData();
     setProductToDelete(null);
@@ -795,6 +846,7 @@ function AdminDashboard({ slug }: { slug: string }) {
   };
 
   const handleToggleAvailable = async (productId: string) => {
+    if (!checkLicenseGuard()) return;
     const prod = products.find((p) => p.id === productId);
     if (!prod) return;
     await fetch(`/api/products/${productId}`, {
@@ -807,6 +859,7 @@ function AdminDashboard({ slug }: { slug: string }) {
 
   // Manejadores de Categorías
   const handleOpenCategoryModal = (category?: Category) => {
+    if (!checkLicenseGuard()) return;
     if (category) {
       setEditingCategory(category);
       setCatForm({
@@ -829,6 +882,7 @@ function AdminDashboard({ slug }: { slug: string }) {
 
   const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!checkLicenseGuard()) return;
     if (!currentTenant || !catForm.name.trim()) return;
     if (editingCategory) {
       await fetch(`/api/categories/${editingCategory.id}`, {
@@ -850,10 +904,12 @@ function AdminDashboard({ slug }: { slug: string }) {
   };
 
   const handleDeleteCategory = (categoryId: string, name: string) => {
+    if (!checkLicenseGuard()) return;
     setCategoryToDelete({ id: categoryId, name });
   };
 
   const confirmDeleteCategory = async () => {
+    if (!checkLicenseGuard()) return;
     if (!categoryToDelete) return;
     await fetch(`/api/categories/${categoryToDelete.id}`, { method: 'DELETE' });
     await loadData();
@@ -863,6 +919,7 @@ function AdminDashboard({ slug }: { slug: string }) {
 
   // Manejador de Turno (solo programar horario en categoría existente)
   const handleOpenScheduleModal = (category: Category) => {
+    if (!checkLicenseGuard()) return;
     setSchedulingCategory(category);
     const allDay = !category.timeStart && !category.timeEnd;
     setScheduleForm({
@@ -875,6 +932,7 @@ function AdminDashboard({ slug }: { slug: string }) {
 
   const handleSaveSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!checkLicenseGuard()) return;
     if (!schedulingCategory) return;
     await fetch(`/api/categories/${schedulingCategory.id}`, {
       method: 'PATCH',
@@ -921,6 +979,7 @@ function AdminDashboard({ slug }: { slug: string }) {
 
   // Renombrar pantalla
   const handleRenameScreen = async (screenId: string, newName: string) => {
+    if (!checkLicenseGuard()) return;
     await fetch(`/api/screens/${screenId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -942,6 +1001,7 @@ function AdminDashboard({ slug }: { slug: string }) {
 
   // Desemparejar pantalla
   const handleUnpairScreen = async (screenId: string) => {
+    if (!checkLicenseGuard()) return;
     if (!confirm('¿Desvincular esta pantalla? La TV volverá a solicitar el código para mostrar contenido.')) return;
     try {
       const res = await fetch(`/api/screens/${screenId}/unpair?slug=${slug}`, { method: 'DELETE' });
@@ -959,6 +1019,7 @@ function AdminDashboard({ slug }: { slug: string }) {
 
   // Eliminar pantalla confirmada
   const confirmDeleteScreen = async () => {
+    if (!checkLicenseGuard()) return;
     if (!screenToDelete) return;
     await fetch(`/api/screens/${screenToDelete.id}`, { method: 'DELETE' });
     await loadData();
@@ -971,11 +1032,13 @@ function AdminDashboard({ slug }: { slug: string }) {
   const fusedScreens = screens.filter((s) => s.fusionGroupId === activeFusionGroup);
 
   const handleOpenFusionModal = () => {
+    if (!checkLicenseGuard()) return;
     setSelectedScreensToFuse(screens.slice(0, 3).map((s) => s.id));
     setFusionModalOpen(true);
   };
 
   const handleApplyFusion = async () => {
+    if (!checkLicenseGuard()) return;
     if (!currentTenant || selectedScreensToFuse.length < 2) return;
     try {
       const res = await fetch('/api/screens/fusion', {
@@ -1002,6 +1065,7 @@ function AdminDashboard({ slug }: { slug: string }) {
   };
 
   const handleDissolveFusion = async (groupId: string) => {
+    if (!checkLicenseGuard()) return;
     if (!currentTenant) return;
     if (!confirm('¿Separar pantallas fusionadas? Volverán a funcionar de manera independiente con sus configuraciones individuales.')) return;
     try {
@@ -1028,6 +1092,7 @@ function AdminDashboard({ slug }: { slug: string }) {
 
   // Reordenar Banners (arriba/abajo)
   const handleMoveBanner = async (bannerId: string, direction: 'up' | 'down') => {
+    if (!checkLicenseGuard()) return;
     const idx = banners.findIndex((b) => b.id === bannerId);
     if (idx === -1) return;
     const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
@@ -1043,6 +1108,7 @@ function AdminDashboard({ slug }: { slug: string }) {
 
   // Manejadores de TV
   const handleUpdateCurrentScreen = async (fields: Partial<Screen>) => {
+    if (!checkLicenseGuard()) return;
     if (!currentScreen) return;
     await fetch(`/api/screens/${currentScreen.id}`, {
       method: 'PATCH',
@@ -1054,6 +1120,7 @@ function AdminDashboard({ slug }: { slug: string }) {
   };
 
   const handleChangeDisplayMode = async (mode: DisplayMode) => {
+    if (!checkLicenseGuard()) return;
     if (!currentScreen) return;
     if ((mode === 'cadena' || mode === 'reproductor') && !currentTenant?.isPremiumEnabled) {
       alert('Esta plantilla requiere el Módulo Premium Franquicia.');
@@ -1071,6 +1138,7 @@ function AdminDashboard({ slug }: { slug: string }) {
   // Manejadores de Banners
   const handleAddBanner = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!checkLicenseGuard()) return;
     setBannerError('');
     if (!currentTenant || !newBannerUrl.trim()) return;
     const res = await fetch('/api/banners', {
@@ -1097,6 +1165,7 @@ function AdminDashboard({ slug }: { slug: string }) {
   };
 
   const handleDeleteBanner = async (bannerId: string) => {
+    if (!checkLicenseGuard()) return;
     if (confirm('¿Eliminar este banner publicitario?')) {
       await fetch(`/api/banners/${bannerId}`, { method: 'DELETE' });
       await loadData();
@@ -1105,6 +1174,7 @@ function AdminDashboard({ slug }: { slug: string }) {
   };
 
   const handleToggleBanner = async (bannerId: string) => {
+    if (!checkLicenseGuard()) return;
     const b = banners.find((b) => b.id === bannerId);
     if (!b) return;
     await fetch(`/api/banners/${bannerId}`, {
@@ -1118,6 +1188,7 @@ function AdminDashboard({ slug }: { slug: string }) {
   // Manejador Promo Móvil
   const handleSaveMobilePromo = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!checkLicenseGuard()) return;
     if (!mobilePromo || !currentTenant) return;
     await fetch(`/api/mobile-promo/${currentTenant.id}`, {
       method: 'PATCH',
@@ -1211,11 +1282,168 @@ function AdminDashboard({ slug }: { slug: string }) {
         </div>
       </header>
 
+      {/* ── BANNER DE LICENCIA VENCIDA ────────────────────────────────────── */}
+      {isLicenseExpired && currentTenant && (
+        <div className="bg-gradient-to-r from-rose-600 via-rose-700 to-amber-700 text-white px-4 py-3 border-b border-rose-400/30 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-xl">
+          <div className="flex items-center gap-3 text-xs sm:text-sm font-bold">
+            <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-4 h-4 text-white animate-pulse" />
+            </div>
+            <div>
+              <p className="font-black text-white flex items-center gap-2">
+                <span>Suscripción ConvierTV Vencida ({licenseInfo?.humanStatus})</span>
+              </p>
+              <p className="text-[11px] text-white/80 font-normal">
+                Tus Smart TVs están en pausa y la edición está bloqueada. Renueva tu membresía anual para reactivar la transmisión.
+              </p>
+            </div>
+          </div>
+          <a
+            href={getRenewalWhatsAppUrl(currentTenant.businessName, currentTenant.licenseKey)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-4 py-2 rounded-xl bg-white hover:bg-amber-100 text-zinc-950 text-xs font-black transition shrink-0 flex items-center gap-1.5 shadow"
+          >
+            <MessageCircle className="w-3.5 h-3.5 text-emerald-600" /> Renovar por WhatsApp ($1,500 MXN)
+          </a>
+        </div>
+      )}
+
+      {/* ── ONBOARDING ─────────────────────────────────────────────────────── */}
+      {/* Se muestra solo si el tenant es nuevo (sin productos o sin TV emparejada) */}
+      {showOnboarding && currentTenant && (() => {
+        const hasCategories = categories.length > 0;
+        const hasProducts   = products.length > 0;
+        const hasPaired     = screens.some((s) => s.isPaired);
+
+        const steps: {
+          num: number;
+          done: boolean;
+          label: string;
+          desc: string;
+          action?: () => void;
+          actionLabel?: string;
+          tab?: 'categories' | 'screens';
+        }[] = [
+          {
+            num: 1,
+            done: hasCategories,
+            label: 'Crea tu primera categoría',
+            desc: 'Agrupa tus productos (ej. Desayunos, Bebidas, Postres). Sin categoría no puedes agregar productos.',
+            action: () => { setActiveTab('categories'); },
+            actionLabel: 'Ir a Categorías →',
+          },
+          {
+            num: 2,
+            done: hasProducts,
+            label: 'Agrega tu primer producto',
+            desc: 'Nombre, precio e imagen. Aparecerá de inmediato en tu menú QR y en la pantalla de TV.',
+            action: hasCategories ? () => { handleOpenProductModal(); } : undefined,
+            actionLabel: 'Agregar producto →',
+          },
+          {
+            num: 3,
+            done: hasPaired,
+            label: 'Empareja tu primera Smart TV',
+            desc: 'Abre el navegador de tu TV en la URL que verás en la pestaña Pantallas y escribe el código de emparejamiento.',
+            action: () => { setActiveTab('screens'); },
+            actionLabel: 'Ir a Pantallas →',
+          },
+        ];
+
+        const completedCount = steps.filter((s) => s.done).length;
+        const allDone = completedCount === steps.length;
+
+        const handleDismiss = () => {
+          sessionStorage.setItem(`onboarding-dismissed-${currentTenant.id}`, '1');
+          setShowOnboarding(false);
+        };
+
+        return (
+          <div className="bg-gradient-to-r from-amber-500/10 to-amber-600/5 border-b border-amber-500/20 px-4 py-4">
+            <div className="max-w-2xl mx-auto">
+              {/* Encabezado */}
+              <div className="flex items-start justify-between mb-3">
+                <div>
+                  <p className="text-xs font-black text-amber-400 uppercase tracking-widest mb-0.5">
+                    {allDone ? '¡Todo listo! 🎉' : `Primeros pasos — ${completedCount} de ${steps.length} completados`}
+                  </p>
+                  <p className="text-[11px] text-zinc-400">
+                    {allDone
+                      ? 'Tu sistema ya está operativo. Esta guía desaparecerá la próxima vez que entres.'
+                      : 'Sigue estos pasos para dejar tu sistema funcionando en minutos.'}
+                  </p>
+                </div>
+                <button
+                  onClick={handleDismiss}
+                  className="ml-3 p-1 rounded-lg text-zinc-500 hover:text-zinc-300 transition flex-shrink-0"
+                  title="Cerrar guía"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Barra de progreso */}
+              <div className="h-1 w-full rounded-full bg-white/[0.06] mb-3 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-amber-500 transition-all duration-500"
+                  style={{ width: `${(completedCount / steps.length) * 100}%` }}
+                />
+              </div>
+
+              {/* Pasos */}
+              <div className="space-y-2">
+                {steps.map((step) => (
+                  <div
+                    key={step.num}
+                    className={`flex items-start gap-3 p-3 rounded-2xl border transition ${
+                      step.done
+                        ? 'bg-emerald-500/5 border-emerald-500/20'
+                        : 'bg-white/[0.03] border-white/[0.06]'
+                    }`}
+                  >
+                    {/* Indicador */}
+                    <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 mt-0.5 ${
+                      step.done
+                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                        : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                    }`}>
+                      {step.done ? '✓' : step.num}
+                    </div>
+
+                    {/* Texto */}
+                    <div className="flex-1 min-w-0">
+                      <p className={`text-xs font-black ${step.done ? 'text-zinc-400 line-through' : 'text-white'}`}>
+                        {step.label}
+                      </p>
+                      {!step.done && (
+                        <p className="text-[11px] text-zinc-500 mt-0.5 leading-relaxed">{step.desc}</p>
+                      )}
+                    </div>
+
+                    {/* Botón de acción */}
+                    {!step.done && step.action && (
+                      <button
+                        onClick={step.action}
+                        className="shrink-0 px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-[10px] font-black transition active:scale-95 whitespace-nowrap"
+                      >
+                        {step.actionLabel}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* CONTENIDO PRINCIPAL */}
       <main className="p-4 max-w-2xl mx-auto space-y-6 mt-2">
         {/* ============================================================== */}
         {/* PESTAÑA 1: PRODUCTOS / PLATILLOS                               */}
         {/* ============================================================== */}
+
         {activeTab === 'products' && (
           <div className="space-y-5">
             {/* HEADER */}
@@ -1712,31 +1940,42 @@ function AdminDashboard({ slug }: { slug: string }) {
                     <button
                       key={`empty-${slotIndex}`}
                       onClick={async () => {
+                        if (!checkLicenseGuard()) return;
                         if (!currentTenant) return;
                         const slotNames = ['Mostrador', 'Terraza / Bar', 'Comedor / Entrada'];
-                        await fetch('/api/screens', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({
-                            tenantId: currentTenant.id,
-                            pairingCode: `TV-${Math.floor(1000 + Math.random() * 9000)}`,
-                            isPaired: false,
-                            screenName: `Pantalla ${slotIndex + 1} - ${slotNames[slotIndex]}`,
-                            displayMode: 'super',
-                            orientation: 'landscape',
-                            carouselIntervalSeconds: 8,
-                            liveVideoUrl: '',
-                            livePipIntervalMinutes: 3,
-                            livePipDurationSeconds: 15,
-                            loopVideoUrl: '',
-                            qrEnabled: true,
-                            tickerEnabled: false,
-                            tickerText: '',
-                          }),
-                        });
-                        await loadData();
-                        setSelectedScreenId((prev) => screens[screens.length - 1]?.id || prev);
-                        triggerFeedback(`Pantalla ${slotIndex + 1} habilitada`);
+                        try {
+                          const res = await fetch('/api/screens', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                              tenantId: currentTenant.id,
+                              pairingCode: `TV-${Math.floor(1000 + Math.random() * 9000)}`,
+                              isPaired: false,
+                              screenName: `Pantalla ${slotIndex + 1} - ${slotNames[slotIndex]}`,
+                              displayMode: 'super',
+                              orientation: 'landscape',
+                              carouselIntervalSeconds: 8,
+                              liveVideoUrl: '',
+                              livePipIntervalMinutes: 3,
+                              livePipDurationSeconds: 15,
+                              loopVideoUrl: '',
+                              qrEnabled: true,
+                              tickerEnabled: false,
+                              tickerText: '',
+                            }),
+                          });
+                          if (res.ok) {
+                            const newSc = await res.json();
+                            await loadData();
+                            if (newSc?.id) setSelectedScreenId(newSc.id);
+                            triggerFeedback(`Pantalla ${slotIndex + 1} habilitada`);
+                          } else {
+                            const data = await res.json();
+                            alert(data.error || 'No se pudo crear la pantalla');
+                          }
+                        } catch {
+                          alert('Error de conexión al habilitar la pantalla');
+                        }
                       }}
                       className="p-3.5 rounded-3xl text-left border border-dashed border-white/[0.12] bg-[#181a24]/50 hover:border-amber-500/40 hover:bg-amber-500/[0.05] transition group"
                     >
@@ -2044,29 +2283,41 @@ function AdminDashboard({ slug }: { slug: string }) {
                 <button
                   type="button"
                   onClick={async () => {
+                    if (!checkLicenseGuard()) return;
                     if (!currentTenant) return;
-                    await fetch('/api/screens', {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({
-                        tenantId: currentTenant.id,
-                        pairingCode: `TV-${Math.floor(1000 + Math.random() * 9000)}`,
-                        isPaired: false,
-                        screenName: 'Pantalla 1 - Mostrador Principal',
-                        displayMode: 'super',
-                        orientation: 'landscape',
-                        carouselIntervalSeconds: 8,
-                        liveVideoUrl: '',
-                        loopVideoUrl: '',
-                        livePipIntervalMinutes: 3,
-                        livePipDurationSeconds: 15,
-                        qrEnabled: true,
-                        tickerEnabled: true,
-                        tickerText: `¡Bienvenidos a ${currentTenant.businessName}!`,
-                      }),
-                    });
-                    await loadData();
-                    triggerFeedback('¡Pantalla 1 activada con éxito!');
+                    try {
+                      const res = await fetch('/api/screens', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          tenantId: currentTenant.id,
+                          pairingCode: `TV-${Math.floor(1000 + Math.random() * 9000)}`,
+                          isPaired: false,
+                          screenName: 'Pantalla 1 - Mostrador Principal',
+                          displayMode: 'super',
+                          orientation: 'landscape',
+                          carouselIntervalSeconds: 8,
+                          liveVideoUrl: '',
+                          loopVideoUrl: '',
+                          livePipIntervalMinutes: 3,
+                          livePipDurationSeconds: 15,
+                          qrEnabled: true,
+                          tickerEnabled: true,
+                          tickerText: `¡Bienvenidos a ${currentTenant.businessName}!`,
+                        }),
+                      });
+                      if (res.ok) {
+                        const newSc = await res.json();
+                        await loadData();
+                        if (newSc?.id) setSelectedScreenId(newSc.id);
+                        triggerFeedback('¡Pantalla 1 activada con éxito!');
+                      } else {
+                        const data = await res.json();
+                        alert(data.error || 'No se pudo activar la pantalla');
+                      }
+                    } catch {
+                      alert('Error de conexión al activar la pantalla');
+                    }
                   }}
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-zinc-950 font-black text-xs shadow-xl shadow-amber-500/20 transition active:scale-95"
                 >
@@ -2318,71 +2569,215 @@ function AdminDashboard({ slug }: { slug: string }) {
         {/* ============================================================== */}
         {/* PESTAÑA 6: MÉTRICAS Y ESTADO DE LICENCIA                       */}
         {/* ============================================================== */}
-        {activeTab === 'stats' && (
-          <div className="space-y-5">
-            <div>
-              <h2 className="text-lg font-black text-white">Métricas y Estado de Servicio</h2>
-              <p className="text-xs text-zinc-400">Información sobre tu licencia anual y tráfico de comensales</p>
-            </div>
+        {activeTab === 'stats' && (() => {
+          // ── Preparar datos para gráficas ──────────────────────────────
+          // Genera los últimos 30 días como eje X (con o sin datos reales)
+          const today = new Date();
+          const days30: { label: string; dateKey: string }[] = [];
+          for (let i = 29; i >= 0; i--) {
+            const d = new Date(today);
+            d.setDate(d.getDate() - i);
+            const key = d.toISOString().slice(0, 10);
+            const label = d.toLocaleDateString('es-MX', { day: '2-digit', month: 'short' });
+            days30.push({ label, dateKey: key });
+          }
+          const scanMap = Object.fromEntries(dailyQrScans.map((r) => [r.date, r.count]));
+          const barValues = days30.map((d) => scanMap[d.dateKey] ?? 0);
+          const maxBar = Math.max(...barValues, 1);
 
-            {/* TARJETA DE LICENCIA */}
-            <div className="p-5 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Estado de Licencia</span>
-                <span className="text-xs font-black uppercase px-3 py-1 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                  {currentTenant.licenseStatus === 'active' ? '365 Días Activa' : 'Prueba Gratuita'}
-                </span>
+          // Top 8 productos por visitas con barra visual
+          const topProducts = [...products]
+            .sort((a, b) => (b.viewsCount || 0) - (a.viewsCount || 0))
+            .slice(0, 8);
+          const maxViews = Math.max(...topProducts.map((p) => p.viewsCount || 0), 1);
+
+          // Escaneos en los últimos 7 días
+          const last7Keys = days30.slice(-7).map((d) => d.dateKey);
+          const scansLast7 = last7Keys.reduce((s, k) => s + (scanMap[k] ?? 0), 0);
+
+          return (
+            <div className="space-y-5 pb-2">
+              <div>
+                <h2 className="text-lg font-black text-white">Métricas de tu negocio</h2>
+                <p className="text-xs text-zinc-400">Actividad de los últimos 30 días y productos más visitados</p>
               </div>
-              <div className="pt-2">
+
+              {/* ── KPI CARDS ─────────────────────────────────────────── */}
+              <div className="grid grid-cols-2 gap-3">
+                {/* QR total */}
+                <div className="p-4 rounded-3xl bg-[#181a24] border border-white/[0.08] text-center">
+                  <QrCode className="w-7 h-7 text-amber-400 mx-auto mb-1.5" />
+                  <p className="text-3xl font-black text-white font-mono leading-none">
+                    {(currentTenant.totalQrScans || 0).toLocaleString()}
+                  </p>
+                  <p className="text-[11px] text-zinc-400 mt-1 font-semibold">Escaneos QR totales</p>
+                </div>
+
+                {/* QR últimos 7 días */}
+                <div className="p-4 rounded-3xl bg-[#181a24] border border-white/[0.08] text-center">
+                  <BarChart3 className="w-7 h-7 text-amber-400 mx-auto mb-1.5" />
+                  <p className="text-3xl font-black text-white font-mono leading-none">
+                    {scansLast7.toLocaleString()}
+                  </p>
+                  <p className="text-[11px] text-zinc-400 mt-1 font-semibold">Escaneos últimos 7 días</p>
+                </div>
+
+                {/* Smart TVs */}
+                <div className="p-4 rounded-3xl bg-[#181a24] border border-white/[0.08] text-center">
+                  <Monitor className="w-7 h-7 text-amber-400 mx-auto mb-1.5" />
+                  <p className="text-3xl font-black text-white font-mono leading-none">
+                    {screens.length}<span className="text-lg text-zinc-500">/{currentTenant.maxScreens}</span>
+                  </p>
+                  <p className="text-[11px] text-zinc-400 mt-1 font-semibold">Smart TVs conectadas</p>
+                </div>
+
+                {/* Productos activos */}
+                <div className="p-4 rounded-3xl bg-[#181a24] border border-white/[0.08] text-center">
+                  <UtensilsCrossed className="w-7 h-7 text-amber-400 mx-auto mb-1.5" />
+                  <p className="text-3xl font-black text-white font-mono leading-none">
+                    {products.filter((p) => p.isAvailable).length}
+                    <span className="text-lg text-zinc-500">/{products.length}</span>
+                  </p>
+                  <p className="text-[11px] text-zinc-400 mt-1 font-semibold">Productos disponibles</p>
+                </div>
+              </div>
+
+              {/* ── GRÁFICA DE BARRAS: escaneos QR últimos 30 días ────── */}
+              <div className="p-5 rounded-3xl bg-[#181a24] border border-white/[0.08] space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-black text-white uppercase tracking-wider flex items-center gap-1.5">
+                    <QrCode className="w-3.5 h-3.5 text-amber-400" />
+                    Escaneos QR — últimos 30 días
+                  </h3>
+                  {dailyQrScans.length === 0 && (
+                    <span className="text-[10px] text-zinc-600 italic">
+                      Aplica la migración para ver datos históricos
+                    </span>
+                  )}
+                </div>
+
+                {/* Barras */}
+                <div className="flex items-end gap-px h-24 w-full" aria-label="Gráfica de escaneos QR">
+                  {barValues.map((v, i) => {
+                    const heightPct = Math.max(2, Math.round((v / maxBar) * 100));
+                    const isToday = i === 29;
+                    return (
+                      <div
+                        key={days30[i].dateKey}
+                        className="flex-1 flex flex-col items-center justify-end group relative"
+                        title={`${days30[i].label}: ${v} escaneos`}
+                      >
+                        <div
+                          className={`w-full rounded-sm transition-all ${
+                            isToday
+                              ? 'bg-amber-400'
+                              : v > 0
+                              ? 'bg-amber-500/60 group-hover:bg-amber-400'
+                              : 'bg-white/[0.05]'
+                          }`}
+                          style={{ height: `${heightPct}%` }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Etiquetas de fecha — solo inicio, mitad y hoy */}
+                <div className="flex justify-between text-[9px] text-zinc-600 font-mono px-0.5">
+                  <span>{days30[0].label}</span>
+                  <span>{days30[14].label}</span>
+                  <span className="text-amber-500">Hoy</span>
+                </div>
+              </div>
+
+              {/* ── GRÁFICA HORIZONTAL: top productos por visitas ────── */}
+              <div className="p-5 rounded-3xl bg-[#181a24] border border-white/[0.08] space-y-3">
+                <h3 className="text-xs font-black text-white uppercase tracking-wider flex items-center gap-1.5">
+                  <BarChart3 className="w-3.5 h-3.5 text-amber-400" />
+                  Productos más visitados en el catálogo QR
+                </h3>
+
+                {topProducts.length === 0 ? (
+                  <p className="text-xs text-zinc-500 italic">
+                    Aún no hay visitas registradas.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {topProducts.map((p, idx) => {
+                      const pct = Math.max(4, Math.round(((p.viewsCount || 0) / maxViews) * 100));
+                      return (
+                        <div key={p.id}>
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-xs text-zinc-300 truncate max-w-[65%]">
+                              <span className="text-zinc-600 font-mono mr-1">{idx + 1}.</span>
+                              {p.name}
+                            </span>
+                            <span className="text-xs font-mono font-black text-amber-400 shrink-0">
+                              {(p.viewsCount || 0).toLocaleString()} visitas
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full rounded-full bg-white/[0.05] overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-amber-500 to-amber-400 transition-all"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* ── TARJETA DE LICENCIA ───────────────────────────────── */}
+              <div className={`p-5 rounded-3xl border space-y-3 ${
+                isLicenseExpired
+                  ? 'bg-rose-950/20 border-rose-500/30'
+                  : 'bg-[#181a24] border-white/[0.08]'
+              }`}>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Estado de licencia</span>
+                  <span className={`text-[11px] font-black uppercase px-3 py-1 rounded-xl border ${
+                    isLicenseExpired
+                      ? 'bg-rose-500/20 text-rose-400 border-rose-500/30 animate-pulse'
+                      : currentTenant.licenseStatus === 'active'
+                      ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
+                      : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                  }`}>
+                    {isLicenseExpired
+                      ? 'Vencida ✕'
+                      : currentTenant.licenseStatus === 'active'
+                      ? 'Activa ✓'
+                      : 'Prueba gratuita'}
+                  </span>
+                </div>
                 <p className="text-sm font-black text-white">{currentTenant.businessName}</p>
-                <p className="text-xs text-zinc-400 font-mono mt-0.5">Clave de Licencia: {currentTenant.licenseKey}</p>
-                <p className="text-xs text-zinc-400 mt-1">
-                  Vencimiento:{' '}
-                  <strong className="text-amber-400">
-                    {currentTenant.licenseExpiresAt
-                      ? new Date(currentTenant.licenseExpiresAt).toLocaleDateString()
-                      : new Date(currentTenant.trialEndsAt).toLocaleDateString()}
+                <p className="text-xs text-zinc-500 font-mono">Licencia: {currentTenant.licenseKey}</p>
+                <p className="text-xs text-zinc-400">
+                  {isLicenseExpired ? 'Venció: ' : 'Vence: '}
+                  <strong className={isLicenseExpired ? 'text-rose-400' : 'text-amber-400'}>
+                    {licenseInfo?.expiresAt
+                      ? new Date(licenseInfo.expiresAt).toLocaleDateString('es-MX', { year: 'numeric', month: 'long', day: 'numeric' })
+                      : new Date(currentTenant.trialEndsAt).toLocaleDateString('es-MX', { year: 'numeric', month: 'long', day: 'numeric' })}
                   </strong>
                 </p>
+
+                {isLicenseExpired && (
+                  <div className="pt-2">
+                    <a
+                      href={getRenewalWhatsAppUrl(currentTenant.businessName, currentTenant.licenseKey)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-xs transition shadow-lg shadow-amber-500/20 active:scale-95"
+                    >
+                      <MessageCircle className="w-4 h-4" /> Renovar Licencia ($1,500 MXN)
+                    </a>
+                  </div>
+                )}
               </div>
             </div>
-
-            {/* ESTADÍSTICAS RÁPIDAS */}
-            <div className="grid grid-cols-2 gap-4">
-              <div className="p-5 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm text-center">
-                <QrCode className="w-8 h-8 text-amber-400 mx-auto mb-2" />
-                <p className="text-3xl font-black text-white font-mono">{currentTenant.totalQrScans || 0}</p>
-                <p className="text-xs text-zinc-400 mt-1 font-semibold">Escaneos QR Totales</p>
-              </div>
-
-              <div className="p-5 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm text-center">
-                <Monitor className="w-8 h-8 text-amber-400 mx-auto mb-2" />
-                <p className="text-3xl font-black text-white font-mono">{screens.length} / {currentTenant.maxScreens}</p>
-                <p className="text-xs text-zinc-400 mt-1 font-semibold">Smart TVs Conectadas</p>
-              </div>
-            </div>
-
-            {/* TOP PRODUCTOS MÁS VISTOS */}
-            <div className="p-5 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm space-y-3">
-              <h3 className="text-xs font-black text-white uppercase tracking-wider">
-                Platillos más consultados en el menú móvil
-              </h3>
-              <div className="space-y-2">
-                {[...products]
-                  .sort((a, b) => (b.viewsCount || 0) - (a.viewsCount || 0))
-                  .slice(0, 5)
-                  .map((p, idx) => (
-                    <div key={p.id} className="flex items-center justify-between text-xs py-1.5 border-b border-white/[0.06] last:border-0">
-                      <span className="text-zinc-200 font-medium">
-                        {idx + 1}. {p.name}
-                      </span>
-                      <span className="font-mono text-amber-400 font-bold">{p.viewsCount || 0} visitas</span>
-                    </div>
-                  ))}
-              </div>
-            </div>
-          </div>
-        )}
+          );
+        })()}
       </main>
 
       {/* ============================================================== */}

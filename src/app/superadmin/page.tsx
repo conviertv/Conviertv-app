@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { ThemeToggle } from '@/lib/theme';
+import { checkTenantLicense } from '@/lib/license';
 
 export default function SuperAdminPage() {
   const [tenants, setTenants] = useState<Tenant[]>([]);
@@ -33,6 +34,15 @@ export default function SuperAdminPage() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createError, setCreateError] = useState('');
+
+  // Modal de confirmación post-creación (muestra accesos + estado del correo)
+  const [successModal, setSuccessModal] = useState<{
+    businessName: string;
+    slug: string;
+    adminPin: string;
+    ownerEmail: string;
+    emailSent: boolean;
+  } | null>(null);
 
   const [form, setForm] = useState({
     businessName: '',
@@ -112,17 +122,40 @@ export default function SuperAdminPage() {
       const data = await res.json();
       if (!res.ok) {
         setCreateError(data.error || 'Error al crear el negocio');
-      } else {
-        setIsCreateModalOpen(false);
-        await loadData();
-        alert(`¡Negocio "${data.businessName}" creado exitosamente!\n\nURL Admin: /admin/${data.slug}\nPIN de Acceso: ${data.adminPin}`);
+        return;
       }
+
+      // Intentar enviar correo de bienvenida (no bloquea si falla)
+      let emailSent = false;
+      try {
+        const emailRes = await fetch('/api/tenants/send-welcome', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tenantId: data.id }),
+        });
+        emailSent = emailRes.ok;
+      } catch {
+        // Resend no configurado o fallo de red — no bloquear el flujo
+      }
+
+      setIsCreateModalOpen(false);
+      await loadData();
+
+      // Abrir modal de éxito con las credenciales y el estado del correo
+      setSuccessModal({
+        businessName: data.businessName,
+        slug:         data.slug,
+        adminPin:     data.adminPin,
+        ownerEmail:   data.ownerEmail,
+        emailSent,
+      });
     } catch {
       setCreateError('Error de conexión con el servidor');
     } finally {
       setIsSubmitting(false);
     }
   };
+
 
   const handleCopyPin = (pin: string) => {
     navigator.clipboard.writeText(pin);
@@ -239,7 +272,9 @@ export default function SuperAdminPage() {
         </div>
 
         <div className="space-y-4">
-          {tenants.map((t) => (
+          {tenants.map((t) => {
+            const lic = checkTenantLicense(t);
+            return (
             <div
               key={t.id}
               className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-5 shadow-sm dark:shadow-xl hover:border-amber-500/40 dark:hover:border-zinc-700 transition"
@@ -250,12 +285,18 @@ export default function SuperAdminPage() {
                     <h3 className="text-lg font-black text-slate-900 dark:text-white">{t.businessName}</h3>
                     <span
                       className={`text-[11px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border ${
-                        t.licenseStatus === 'active'
+                        lic.isExpired
+                          ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/10 dark:text-rose-400 dark:border-rose-500/30'
+                          : t.licenseStatus === 'active'
                           ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/30'
                           : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/30'
                       }`}
                     >
-                      {t.licenseStatus === 'active' ? 'Licencia Activa' : 'Prueba 14 Días'}
+                      {lic.isExpired
+                        ? 'Licencia Vencida'
+                        : t.licenseStatus === 'active'
+                        ? 'Licencia Activa'
+                        : `Prueba (${lic.daysRemaining}d)`}
                     </span>
                   </div>
                   <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
@@ -326,16 +367,22 @@ export default function SuperAdminPage() {
                       <Calendar className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> Suscripción Anual ($1,500)
                     </span>
                     <p className="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">
-                      {t.licenseStatus === 'active'
+                      {lic.isExpired
+                        ? `Venció el: ${new Date(lic.expiresAt).toLocaleDateString()}`
+                        : t.licenseStatus === 'active'
                         ? `Vence: ${new Date(t.licenseExpiresAt || '').toLocaleDateString()}`
                         : `Prueba termina: ${new Date(t.trialEndsAt).toLocaleDateString()}`}
                     </p>
                   </div>
                   <button
                     onClick={() => handleActivateLicense(t.id)}
-                    className="mt-3 w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow transition"
+                    className={`mt-3 w-full py-2 rounded-xl text-white font-extrabold text-xs shadow transition ${
+                      lic.isExpired
+                        ? 'bg-rose-600 hover:bg-rose-500 animate-pulse'
+                        : 'bg-emerald-600 hover:bg-emerald-500'
+                    }`}
                   >
-                    Renovar +365 Días
+                    {lic.isExpired ? 'Reactivar (+365 Días)' : 'Renovar +365 Días'}
                   </button>
                 </div>
 
@@ -357,18 +404,18 @@ export default function SuperAdminPage() {
                         : 'bg-slate-200 hover:bg-slate-300 text-slate-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:text-white'
                     }`}
                   >
-                    {t.isPremiumEnabled ? 'Premium Habilitado' : 'Activar Premium'}
+                    {t.isPremiumEnabled ? 'Premium Activo ✓' : 'Habilitar Premium'}
                   </button>
                 </div>
 
-                {/* Control 3: Cupo de Banners */}
+                {/* Control 3: Ampliar Cupo de Banners */}
                 <div className="bg-slate-50 dark:bg-zinc-950 p-3.5 rounded-2xl border border-slate-200 dark:border-zinc-800/90 flex flex-col justify-between">
                   <div>
                     <span className="text-xs font-bold text-slate-700 dark:text-zinc-400 flex items-center gap-1.5">
-                      <PlusCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> Cupo de Banners ($25 c/u)
+                      <PlusCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> Cupo de Banners
                     </span>
                     <p className="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">
-                      Cupo actual: <strong className="text-slate-900 dark:text-white font-mono">{t.maxBanners} imágenes</strong>
+                      Límite actual: <strong className="text-slate-900 dark:text-white">{t.maxBanners}</strong> banners activos simultáneos.
                     </p>
                   </div>
                   <button
@@ -380,7 +427,8 @@ export default function SuperAdminPage() {
                 </div>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       </main>
 
@@ -535,10 +583,94 @@ export default function SuperAdminPage() {
                   disabled={isSubmitting}
                   className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-zinc-950 text-xs font-black transition shadow-lg shadow-amber-500/20 flex items-center gap-1.5"
                 >
-                  {isSubmitting ? 'Creando Negocio...' : 'Crear Negocio'}
+                  {isSubmitting ? 'Creando y enviando correo...' : 'Crear Negocio'}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL DE ÉXITO POST-CREACIÓN ──────────────────────────────────── */}
+      {successModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700/80 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-5">
+            {/* Encabezado */}
+            <div className="flex items-start justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-500 text-xl">
+                  ✓
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900 dark:text-white">
+                    ¡Negocio creado!
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    {successModal.businessName}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setSuccessModal(null)}
+                className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-400 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Estado del correo */}
+            <div className={`flex items-center gap-2.5 p-3 rounded-2xl text-xs font-bold border ${
+              successModal.emailSent
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-500/10 dark:border-emerald-500/20 dark:text-emerald-400'
+                : 'bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-500/10 dark:border-amber-500/20 dark:text-amber-400'
+            }`}>
+              <span className="text-base">{successModal.emailSent ? '📧' : '⚠️'}</span>
+              {successModal.emailSent
+                ? `Correo de bienvenida enviado a ${successModal.ownerEmail}`
+                : `No se pudo enviar el correo — comparte los accesos manualmente`}
+            </div>
+
+            {/* Credenciales */}
+            <div className="space-y-3">
+              {/* URL Admin */}
+              <div className="bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-2xl p-3.5">
+                <p className="text-[10px] font-bold text-slate-400 dark:text-zinc-500 uppercase tracking-wider mb-1">
+                  URL del panel admin
+                </p>
+                <p className="text-xs font-mono text-amber-600 dark:text-amber-400 font-bold break-all">
+                  /admin/{successModal.slug}
+                </p>
+              </div>
+
+              {/* PIN */}
+              <div className="bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-2xl p-3.5 flex items-center justify-between">
+                <div>
+                  <p className="text-[10px] font-bold text-slate-400 dark:text-zinc-500 uppercase tracking-wider mb-1">
+                    PIN de acceso
+                  </p>
+                  <p className="text-2xl font-black font-mono tracking-widest text-amber-600 dark:text-amber-400">
+                    {successModal.adminPin}
+                  </p>
+                </div>
+                <button
+                  onClick={() => handleCopyPin(successModal.adminPin)}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 text-xs font-bold border border-amber-500/20 transition"
+                >
+                  {copiedPin === successModal.adminPin
+                    ? <><Check className="w-3.5 h-3.5" /> Copiado</>
+                    : <><Copy className="w-3.5 h-3.5" /> Copiar PIN</>
+                  }
+                </button>
+              </div>
+            </div>
+
+            {/* Botón de cierre */}
+            <button
+              onClick={() => setSuccessModal(null)}
+              className="w-full py-2.5 rounded-2xl bg-slate-900 dark:bg-zinc-800 hover:bg-slate-800 dark:hover:bg-zinc-700 text-white font-black text-xs transition"
+            >
+              Entendido
+            </button>
           </div>
         </div>
       )}

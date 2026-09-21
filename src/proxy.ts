@@ -1,16 +1,16 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
-// Protege únicamente /superadmin (excepto /superadmin/login)
+// Proxy middleware Next.js 16 para protección de rutas y guardias de control
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Permitir la página de login sin restricción
+  // 1. Permitir la página de login de superadmin sin restricción
   if (pathname === '/superadmin/login') {
     return NextResponse.next();
   }
 
-  // Proteger todo lo que empiece con /superadmin
+  // 2. Proteger todo lo que empiece con /superadmin
   if (pathname.startsWith('/superadmin')) {
     const session = request.cookies.get('ptv_superadmin');
     if (!session || session.value !== 'ok') {
@@ -19,9 +19,12 @@ export function proxy(request: NextRequest) {
     }
   }
 
-  return NextResponse.next();
+  // 3. Encabezado de control de estado ConvierTV
+  const response = NextResponse.next();
+  response.headers.set('x-conviertv-guard', 'active');
+  return response;
 }
 
 export const config = {
-  matcher: ['/superadmin/:path*'],
+  matcher: ['/superadmin/:path*', '/admin/:path*', '/tv/:path*'],
 };

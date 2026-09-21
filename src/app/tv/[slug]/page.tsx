@@ -13,7 +13,10 @@ import {
   Layers,
   Smartphone,
   Flame,
+  ShieldAlert,
+  MessageCircle,
 } from 'lucide-react';
+import { checkTenantLicense, getRenewalWhatsAppUrl } from '@/lib/license';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -422,24 +425,65 @@ function TvContent({ slug, screenId }: { slug: string; screenId: string }) {
   }
 
   // Candado de licencia vencida
-  const isLicenseExpired =
-    tenant.licenseStatus === 'expired' ||
-    (tenant.licenseStatus === 'trial' && new Date() > new Date(tenant.trialEndsAt));
+  const licenseInfo = checkTenantLicense(tenant);
 
-  if (isLicenseExpired) {
+  if (licenseInfo.isExpired) {
+    const renewalUrl = getRenewalWhatsAppUrl(tenant.businessName, tenant.licenseKey);
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-zinc-950 text-white p-8 text-center">
-        <div className="p-4 bg-amber-500/10 rounded-full border border-amber-500/30 mb-6">
-          <AlertTriangle className="w-16 h-16 text-amber-500" />
-        </div>
-        <h1 className="text-4xl font-extrabold tracking-tight">Periodo de Servicio Finalizado</h1>
-        <p className="text-zinc-400 text-lg mt-3 max-w-lg">
-          La licencia para <strong className="text-white">{tenant.businessName}</strong> ha concluido.
-        </p>
-        <div className="mt-6 p-6 rounded-2xl bg-zinc-900 border border-zinc-800 text-left max-w-md w-full">
-          <p className="text-sm text-zinc-400">ID de Licencia: <span className="text-zinc-200 font-mono">{tenant.licenseKey}</span></p>
-          <p className="text-sm text-zinc-400 mt-2">Para renovar tu servicio 24/7 por 365 días adicionales, contacta a tu proveedor:</p>
-          <p className="text-amber-400 font-bold text-lg mt-2 text-center">soporte@pantallatv.com</p>
+      <div className="flex min-h-screen flex-col items-center justify-center bg-zinc-950 text-white p-8 text-center select-none relative overflow-hidden">
+        {/* Fondo sutil con gradiente */}
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-amber-500/10 via-zinc-950 to-black pointer-events-none" />
+
+        <div className="relative z-10 max-w-2xl w-full flex flex-col items-center gap-7">
+          {/* Badge superior de estado */}
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-400 text-xs sm:text-sm font-black uppercase tracking-widest">
+            <AlertTriangle className="w-4 h-4" /> Pantalla en Pausa · {licenseInfo.humanStatus}
+          </div>
+
+          {/* Título y negocio */}
+          <div className="space-y-2">
+            <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight">
+              {tenant.businessName}
+            </h1>
+            <p className="text-zinc-400 text-sm sm:text-base max-w-lg mx-auto leading-relaxed">
+              El periodo de transmisión para esta pantalla ha concluido. Renueva tu suscripción anual con ConvierTV para reanudar la cartelera digital.
+            </p>
+          </div>
+
+          {/* Tarjeta con QR de renovación directa por WhatsApp */}
+          <div className="bg-zinc-900/90 border border-zinc-800 rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row items-center gap-6 shadow-2xl shadow-black/70 max-w-lg w-full text-left">
+            <div className="bg-white p-3 rounded-2xl shadow-lg shrink-0">
+              <QRCodeSVG
+                value={renewalUrl}
+                size={140}
+                level="M"
+                includeMargin={false}
+              />
+            </div>
+            <div className="space-y-2.5 flex-1 min-w-0">
+              <div>
+                <p className="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                  <MessageCircle className="w-3.5 h-3.5" /> Renovación Inmediata
+                </p>
+                <p className="text-sm text-zinc-200 font-bold mt-0.5">
+                  Escanea con tu celular para reactivar por WhatsApp
+                </p>
+              </div>
+              <div className="space-y-1 text-xs text-zinc-400 font-mono">
+                <p>Licencia: <span className="text-white font-bold">{tenant.licenseKey}</span></p>
+                <p>Venció: <span className="text-rose-400 font-semibold">{new Date(licenseInfo.expiresAt).toLocaleDateString('es-MX', { year: 'numeric', month: 'long', day: 'numeric' })}</span></p>
+              </div>
+              <p className="text-[11px] text-zinc-500 italic">
+                * Esta pantalla volverá a transmitir automáticamente al registrarse el pago (sin reiniciar la TV).
+              </p>
+            </div>
+          </div>
+
+          {/* Indicador de polling en vivo */}
+          <div className="flex items-center gap-2 text-xs text-zinc-500">
+            <div className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
+            <span>Comprobando estado de renovación cada 30 segundos...</span>
+          </div>
         </div>
       </div>
     );

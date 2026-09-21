@@ -11,16 +11,26 @@ import {
   upsertMobilePromo,
 } from '@/lib/db/queries';
 
+import { checkTenantLicense } from '@/lib/license';
+
 export async function GET(req: NextRequest) {
   try {
     const slug = req.nextUrl.searchParams.get('slug');
     if (slug) {
       const tenant = await getTenantBySlug(slug);
       if (!tenant) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-      return NextResponse.json(tenant);
+      const lic = checkTenantLicense(tenant);
+      return NextResponse.json({
+        ...tenant,
+        isLicenseExpired: lic.isExpired,
+      });
     }
     const tenants = await getAllTenants();
-    return NextResponse.json(tenants);
+    const enriched = tenants.map((t) => ({
+      ...t,
+      isLicenseExpired: checkTenantLicense(t).isExpired,
+    }));
+    return NextResponse.json(enriched);
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     return NextResponse.json({ error: message }, { status: 500 });

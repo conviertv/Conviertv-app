@@ -553,3 +553,40 @@ export async function upsertMobilePromo(
   );
   return rows[0];
 }
+
+// ─── QR Scan Events ──────────────────────────────────────────────────────────
+
+/** Inserta un registro individual en qr_scan_events (para tendencia diaria). */
+export async function recordQrScan(tenantId: string): Promise<void> {
+  await queryDb(
+    `INSERT INTO qr_scan_events (tenant_id, scanned_at) VALUES ($1, NOW())`,
+    [tenantId],
+  );
+}
+
+export interface DailyQrCount {
+  date: string;   // 'YYYY-MM-DD'
+  count: number;
+}
+
+/**
+ * Devuelve el conteo de escaneos QR agrupado por día para los últimos N días.
+ * Los días sin escaneos NO aparecen en el resultado (el frontend los rellena con 0).
+ */
+export async function getDailyQrScans(
+  tenantId: string,
+  days = 30,
+): Promise<DailyQrCount[]> {
+  return queryDb<DailyQrCount>(
+    `SELECT
+       TO_CHAR(scanned_at AT TIME ZONE 'America/Mexico_City', 'YYYY-MM-DD') AS date,
+       COUNT(*)::int AS count
+     FROM qr_scan_events
+     WHERE tenant_id = $1
+       AND scanned_at >= NOW() - ($2 || ' days')::INTERVAL
+     GROUP BY date
+     ORDER BY date ASC`,
+    [tenantId, days],
+  );
+}
+
