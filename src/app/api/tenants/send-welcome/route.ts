@@ -5,7 +5,6 @@ import { Resend } from 'resend';
 import { getTenantById } from '@/lib/db/queries';
 import { queryDb } from '@/lib/db/client';
 
-const resend = new Resend(process.env.RESEND_API_KEY ?? '');
 const APP_URL = (process.env.NEXT_PUBLIC_APP_URL ?? '').replace(/\/$/, '');
 const FROM_EMAIL = process.env.RESEND_FROM_EMAIL ?? 'ConvierTV <hola@convierte.tv>';
 
@@ -19,6 +18,8 @@ export async function POST(req: NextRequest) {
       { status: 503 },
     );
   }
+
+  const resend = new Resend(process.env.RESEND_API_KEY);
 
   try {
     const { tenantId } = await req.json();

@@ -2,20 +2,8 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { queryDb } from '@/lib/db/client';
+import { SCREEN_SELECT_COLS } from '@/lib/db/queries';
 import { Screen } from '@/lib/types';
-
-const SCREEN_COLS = `
-  id, tenant_id as "tenantId", screen_name as "screenName",
-  pairing_code as "pairingCode", is_paired as "isPaired",
-  paired_at as "pairedAt", device_label as "deviceLabel",
-  display_mode as "displayMode",
-  orientation, carousel_interval_seconds as "carouselIntervalSeconds",
-  live_video_url as "liveVideoUrl", loop_video_url as "loopVideoUrl",
-  live_pip_interval_minutes as "livePipIntervalMinutes",
-  live_pip_duration_seconds as "livePipDurationSeconds",
-  qr_enabled as "qrEnabled", ticker_enabled as "tickerEnabled",
-  ticker_text as "tickerText", last_ping_at as "lastPingAt"
-FROM screens`;
 
 // POST /api/screens/activate
 // body: { pairingCode: string; slug: string }
@@ -32,9 +20,22 @@ export async function POST(req: NextRequest) {
 
     // Buscar el screen por código y verificar que pertenece al slug correcto
     const rows = await queryDb<Screen & { tenantSlug: string; maxScreens: number; pairedCount: number }>(
-      `SELECT s.${SCREEN_COLS.replace('FROM screens', '')}, t.slug as "tenantSlug",
-              t.max_screens as "maxScreens",
-              (SELECT COUNT(*) FROM screens s2 WHERE s2.tenant_id = t.id AND s2.is_paired = true)::int as "pairedCount"
+      `SELECT
+         s.id, s.tenant_id as "tenantId", s.screen_name as "screenName",
+         s.pairing_code as "pairingCode", s.is_paired as "isPaired",
+         s.paired_at as "pairedAt", s.device_label as "deviceLabel",
+         s.display_mode as "displayMode",
+         s.orientation, s.carousel_interval_seconds as "carouselIntervalSeconds",
+         s.live_video_url as "liveVideoUrl", s.loop_video_url as "loopVideoUrl",
+         s.live_pip_interval_minutes as "livePipIntervalMinutes",
+         s.live_pip_duration_seconds as "livePipDurationSeconds",
+         s.qr_enabled as "qrEnabled", s.ticker_enabled as "tickerEnabled",
+         s.ticker_text as "tickerText", s.last_ping_at as "lastPingAt",
+         s.fusion_group_id as "fusionGroupId", s.fusion_role as "fusionRole",
+         s.fusion_layout as "fusionLayout", s.assigned_category_id as "assignedCategoryId",
+         t.slug as "tenantSlug",
+         t.max_screens as "maxScreens",
+         (SELECT COUNT(*) FROM screens s2 WHERE s2.tenant_id = t.id AND s2.is_paired = true)::int as "pairedCount"
        FROM screens s
        JOIN tenants t ON t.id = s.tenant_id
        WHERE s.pairing_code = $1 AND t.slug = $2`,
@@ -63,7 +64,7 @@ export async function POST(req: NextRequest) {
       `UPDATE screens
        SET is_paired = true, paired_at = NOW(), device_label = screen_name
        WHERE id = $1
-       RETURNING ${SCREEN_COLS}`,
+       RETURNING ${SCREEN_SELECT_COLS}`,
       [row.id],
     );
 

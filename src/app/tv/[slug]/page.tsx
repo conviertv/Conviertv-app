@@ -17,10 +17,7 @@ import {
   MessageCircle,
 } from 'lucide-react';
 import { checkTenantLicense, getRenewalWhatsAppUrl } from '@/lib/license';
-
-interface PageProps {
-  params: Promise<{ slug: string }>;
-}
+import { useParams } from 'next/navigation';
 
 // Convierte cualquier formato de URL de YouTube al formato embed requerido por iframes
 function toYouTubeEmbed(url: string): string {
@@ -165,30 +162,29 @@ function PairingScreen({ slug, onPaired }: { slug: string; onPaired: (screenId: 
 
 // ─── Gate: verifica localStorage → muestra pairing o contenido ────────────────
 
-export default function TvPage({ params }: PageProps) {
-  const [slug, setSlug] = React.useState('');
+export default function TvPage() {
+  const routeParams = useParams<{ slug: string }>();
+  const slug = (routeParams?.slug as string) || '';
   const [pairedScreenId, setPairedScreenId] = React.useState<string | null>(null);
   const [checking, setChecking] = React.useState(true);
 
   React.useEffect(() => {
-    params.then((p) => {
-      setSlug(p.slug);
-      let targetScreenId: string | null = null;
-      if (typeof window !== 'undefined') {
-        const q = new URLSearchParams(window.location.search);
-        const queryScreenId = q.get('screenId');
-        const isPreview = q.get('preview') === 'true';
-        if (queryScreenId) {
-          targetScreenId = queryScreenId;
-        } else if (isPreview) {
-          targetScreenId = 'preview';
-        }
+    if (!slug) return;
+    let targetScreenId: string | null = null;
+    if (typeof window !== 'undefined') {
+      const q = new URLSearchParams(window.location.search);
+      const queryScreenId = q.get('screenId');
+      const isPreview = q.get('preview') === 'true';
+      if (queryScreenId) {
+        targetScreenId = queryScreenId;
+      } else if (isPreview) {
+        targetScreenId = 'preview';
       }
-      const stored = typeof window !== 'undefined' ? localStorage.getItem(`ptv_assigned_screen_${p.slug}`) : null;
-      setPairedScreenId(targetScreenId || stored);
-      setChecking(false);
-    });
-  }, [params]);
+    }
+    const stored = typeof window !== 'undefined' ? localStorage.getItem(`ptv_assigned_screen_${slug}`) : null;
+    setPairedScreenId(targetScreenId || stored);
+    setChecking(false);
+  }, [slug]);
 
   if (checking || !slug) {
     return (
@@ -350,8 +346,21 @@ function TvContent({ slug, screenId }: { slug: string; screenId: string }) {
     return scheduled.length > 0 ? scheduled : activeProducts;
   }, [products, categories]);
 
+  // Filtro de productos asignados a esta pantalla específica (Promociones TV, Categoría o Todo)
+  const screenProducts = useMemo(() => {
+    if (screen?.assignedCategoryId === '__featured__') {
+      const featured = availableProducts.filter((p) => p.isFeatured);
+      return featured.length > 0 ? featured : availableProducts;
+    }
+    if (screen?.assignedCategoryId) {
+      const catProducts = availableProducts.filter((p) => p.categoryId === screen.assignedCategoryId);
+      return catProducts.length > 0 ? catProducts : availableProducts;
+    }
+    return availableProducts;
+  }, [availableProducts, screen?.assignedCategoryId]);
+
   const itemsPerPage = screen?.orientation === 'portrait' ? 4 : 6;
-  const totalPages = Math.ceil(availableProducts.length / itemsPerPage) || 1;
+  const totalPages = Math.ceil(screenProducts.length / itemsPerPage) || 1;
 
   // Paginación automática para Plantilla SUPER
   useEffect(() => {
@@ -494,12 +503,8 @@ function TvContent({ slug, screenId }: { slug: string; screenId: string }) {
   const fusionRole = screen.fusionRole || 'independent';
   const fusionLayout = screen.fusionLayout || 'complementary';
 
-  // En caso de categoría asignada a esta pantalla
-  const filteredByScreenCategory = screen.assignedCategoryId
-    ? availableProducts.filter((p) => p.categoryId === screen.assignedCategoryId)
-    : availableProducts;
-
-  const currentProducts = filteredByScreenCategory.slice(pageIndex * itemsPerPage, (pageIndex + 1) * itemsPerPage);
+  // Productos filtrados según la configuración de esta pantalla
+  const currentProducts = screenProducts.slice(pageIndex * itemsPerPage, (pageIndex + 1) * itemsPerPage);
   const isPortrait = screen.orientation === 'portrait';
 
   return (

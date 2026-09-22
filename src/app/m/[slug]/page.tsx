@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, use } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { useParams } from 'next/navigation';
 import { Tenant, Category, Product, MobilePromoConfig } from '@/lib/types';
 import {
   Search,
@@ -14,13 +15,9 @@ import {
 } from 'lucide-react';
 import { ThemeToggle } from '@/lib/theme';
 
-interface PageProps {
-  params: Promise<{ slug: string }>;
-}
-
-export default function ClientMenuPage({ params }: PageProps) {
-  const resolvedParams = use(params);
-  const slug = resolvedParams.slug;
+export default function ClientMenuPage() {
+  const routeParams = useParams<{ slug: string }>();
+  const slug = (routeParams?.slug as string) || '';
 
   const [tenant, setTenant] = useState<Tenant | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);

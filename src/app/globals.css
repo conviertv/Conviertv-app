@@ -71,14 +71,20 @@ html.light .admin-theme .bg-\[\#0e1015\],
 /* Encabezados y barras de navegación */
 html.light .admin-theme header,
 html.light .admin-theme nav.fixed.bottom-0,
+html.light .admin-theme aside,
 html.light .admin-theme .bg-zinc-900.border-b,
 html.light .admin-theme .bg-\[\#14161f\],
 html.light .admin-theme .bg-\[\#14161f\]\/95,
+html.light .admin-theme .bg-\[\#14161f\]\/90,
+html.light .admin-theme .bg-\[\#14161f\]\/70,
 [data-theme="light"] .admin-theme header,
 [data-theme="light"] .admin-theme nav.fixed.bottom-0,
+[data-theme="light"] .admin-theme aside,
 [data-theme="light"] .admin-theme .bg-zinc-900.border-b,
 [data-theme="light"] .admin-theme .bg-\[\#14161f\],
-[data-theme="light"] .admin-theme .bg-\[\#14161f\]\/95 {
+[data-theme="light"] .admin-theme .bg-\[\#14161f\]\/95,
+[data-theme="light"] .admin-theme .bg-\[\#14161f\]\/90,
+[data-theme="light"] .admin-theme .bg-\[\#14161f\]\/70 {
   background-color: rgba(255, 255, 255, 0.96) !important;
   border-color: #e2e8f0 !important;
   box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05) !important;

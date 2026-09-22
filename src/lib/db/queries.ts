@@ -18,7 +18,7 @@ const TENANT_SELECT_COLS = `
   max_banners as "maxBanners", is_premium_enabled as "isPremiumEnabled",
   total_qr_scans as "totalQrScans", admin_pin as "adminPin", created_at as "createdAt"`;
 
-const SCREEN_SELECT_COLS = `
+export const SCREEN_SELECT_COLS = `
   id, tenant_id as "tenantId", screen_name as "screenName",
   pairing_code as "pairingCode", is_paired as "isPaired",
   paired_at as "pairedAt", device_label as "deviceLabel",
