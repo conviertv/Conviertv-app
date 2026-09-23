@@ -65,6 +65,24 @@ import { QRCodeSVG } from 'qrcode.react';
 import { ThemeToggle } from '@/lib/theme';
 import { MediaUpload } from '@/components/MediaUpload';
 import { checkTenantLicense, getRenewalWhatsAppUrl } from '@/lib/license';
+import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
+import { ToggleSwitch } from '@/components/admin/ToggleSwitch';
+import { SortableItem } from '@/components/admin/SortableItem';
+import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  verticalListSortingStrategy,
+  arrayMove,
+} from '@dnd-kit/sortable';
+import { Loader2 } from 'lucide-react';
 
 // Convierte cualquier formato de URL de YouTube al formato embed requerido por iframes
 function toYouTubeEmbed(url: string): string {
@@ -420,22 +438,6 @@ function InlineRename({
   );
 }
 
-// Presets fotográficos versátiles para múltiples giros (Abarrotes, Calzado, Farmacia, Tecnología, Moda, Alimentos)
-const IMAGE_PRESETS = [
-  { label: '👟 Calzado / Tenis', url: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=600&auto=format&fit=crop&q=80' },
-  { label: '📱 Telefonía / Móvil', url: 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=600&auto=format&fit=crop&q=80' },
-  { label: '💊 Farmacia / Salud', url: 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=600&auto=format&fit=crop&q=80' },
-  { label: '🛒 Abarrotes / Súper', url: 'https://images.unsplash.com/photo-1542838132-92c53300491e?w=600&auto=format&fit=crop&q=80' },
-  { label: '👕 Ropa / Moda', url: 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=600&auto=format&fit=crop&q=80' },
-  { label: '🎧 Electrónica / Audio', url: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600&auto=format&fit=crop&q=80' },
-  { label: '🧴 Cuidado Personal', url: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?w=600&auto=format&fit=crop&q=80' },
-  { label: '☕ Café & Bebidas', url: 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=600&auto=format&fit=crop&q=80' },
-  { label: '🍔 Comida / Hamburguesa', url: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=600&auto=format&fit=crop&q=80' },
-  { label: '🍕 Pizza / Comida Rápida', url: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=600&auto=format&fit=crop&q=80' },
-  { label: '🌮 Antojos / Tacos', url: 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?w=600&auto=format&fit=crop&q=80' },
-  { label: '🍰 Postres & Dulces', url: 'https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600&auto=format&fit=crop&q=80' },
-];
-
 // Presets de etiquetas / badges rápidos para cualquier tipo de negocio
 const BADGE_PRESETS = ['OFERTA', 'NUEVO', 'PROMO', '2x1', 'DESCUENTO', 'LIQUIDACIÓN', 'DESTACADO', 'MÁS VENDIDO'];
 
@@ -586,12 +588,12 @@ function AdminSlugClient({ slug }: { slug: string }) {
     return <PinGate slug={slug} onAuthenticated={() => setAuthenticated(true)} />;
   }
 
-  return <AdminDashboard slug={slug} />;
+  return <AdminDashboard slug={slug} onLock={() => setAuthenticated(false)} />;
 }
 
 // ─── Dashboard real (solo se monta cuando está autenticado) ──────────────────
 
-function AdminDashboard({ slug }: { slug: string }) {
+function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) {
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [activeTenantId, setActiveTenantId] = useState<string>('');
   const [screens, setScreens] = useState<Screen[]>([]);
@@ -604,7 +606,7 @@ function AdminDashboard({ slug }: { slug: string }) {
   // Métricas — historial de escaneos QR por día
   const [dailyQrScans, setDailyQrScans] = useState<{ date: string; count: number }[]>([]);
 
-  const [activeTab, setActiveTab] = useState<'products' | 'categories' | 'screens' | 'banners' | 'mobile' | 'stats'>('products');
+  const [activeTab, setActiveTab] = useState<'products' | 'screens' | 'banners' | 'mobile' | 'stats'>('products');
 
   // Filtros de productos
   const [productSearch, setProductSearch] = useState('');
@@ -657,7 +659,7 @@ function AdminDashboard({ slug }: { slug: string }) {
   const [screenToDelete, setScreenToDelete] = useState<Screen | null>(null);
 
   // Mensaje temporal de éxito
-  const [feedbackMsg, setFeedbackMsg] = useState('');
+  const [feedbackMsg, setFeedbackMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
   // Estados para Fusión de Pantallas (Videowall / Díptico / Tríptico)
   const [fusionModalOpen, setFusionModalOpen] = useState(false);
@@ -665,9 +667,9 @@ function AdminDashboard({ slug }: { slug: string }) {
   const [selectedScreensToFuse, setSelectedScreensToFuse] = useState<string[]>([]);
   const [selectedFusionLayout, setSelectedFusionLayout] = useState<FusionLayout>('complementary');
 
-  const triggerFeedback = (msg: string) => {
-    setFeedbackMsg(msg);
-    setTimeout(() => setFeedbackMsg(''), 3000);
+  const triggerFeedback = (msg: string, type: 'success' | 'error' = 'success') => {
+    setFeedbackMsg({ text: msg, type });
+    setTimeout(() => setFeedbackMsg(null), 3500);
   };
 
   // Onboarding: se muestra cuando el tenant no tiene productos O no tiene pantallas.
@@ -676,6 +678,94 @@ function AdminDashboard({ slug }: { slug: string }) {
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  // Loading state for screen config updates (prevents double-click)
+  const [updatingScreen, setUpdatingScreen] = useState(false);
+
+  // ConfirmDialog states — replace all alert()/confirm() calls
+  const [unpairConfirmId, setUnpairConfirmId] = useState<string | null>(null);
+  const [dissolveConfirmGroupId, setDissolveConfirmGroupId] = useState<string | null>(null);
+  const [bannerToDelete, setBannerToDelete] = useState<{ id: string; title?: string } | null>(null);
+
+  // Filters accordion
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
+  // Dayparting accordion (inside Products tab)
+  const [daypartingOpen, setDaypartingOpen] = useState(false);
+
+  // DnD sensors — require 8px movement before activating (prevents accidental drags)
+  const dndSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } })
+  );
+
+  const handleProductDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const oldIdx = filteredProducts.findIndex((p) => p.id === active.id);
+    const newIdx = filteredProducts.findIndex((p) => p.id === over.id);
+    if (oldIdx === -1 || newIdx === -1) return;
+    // Optimistic UI
+    const reordered = arrayMove([...filteredProducts], oldIdx, newIdx);
+    setProducts((prev) => {
+      const otherProducts = prev.filter((p) => !filteredProducts.some((fp) => fp.id === p.id));
+      return [...otherProducts, ...reordered].sort((a, b) => {
+        const aIdx = reordered.findIndex((r) => r.id === a.id);
+        const bIdx = reordered.findIndex((r) => r.id === b.id);
+        if (aIdx === -1 && bIdx === -1) return 0;
+        if (aIdx === -1) return 1;
+        if (bIdx === -1) return -1;
+        return aIdx - bIdx;
+      });
+    });
+    // Persist
+    await Promise.all(
+      reordered.map((p, i) =>
+        fetch(`/api/products/${p.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sortOrder: i + 1 }),
+        })
+      )
+    );
+  };
+
+  const handleCategoryDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const oldIdx = categories.findIndex((c) => c.id === active.id);
+    const newIdx = categories.findIndex((c) => c.id === over.id);
+    if (oldIdx === -1 || newIdx === -1) return;
+    const reordered = arrayMove([...categories], oldIdx, newIdx);
+    setCategories(reordered);
+    await Promise.all(
+      reordered.map((c, i) =>
+        fetch(`/api/categories/${c.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sortOrder: i + 1 }),
+        })
+      )
+    );
+  };
+
+  const handleBannerDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const oldIdx = banners.findIndex((b) => b.id === active.id);
+    const newIdx = banners.findIndex((b) => b.id === over.id);
+    if (oldIdx === -1 || newIdx === -1) return;
+    const reordered = arrayMove([...banners], oldIdx, newIdx);
+    setBanners(reordered);
+    await Promise.all(
+      reordered.map((b, i) =>
+        fetch(`/api/banners/${b.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sortOrder: i + 1 }),
+        })
+      )
+    );
+  };
   const loadData = async () => {
     if (!slug) return;
     try {
@@ -776,9 +866,7 @@ function AdminDashboard({ slug }: { slug: string }) {
 
   const checkLicenseGuard = (): boolean => {
     if (isLicenseExpired && currentTenant) {
-      alert(
-        `La suscripción para "${currentTenant.businessName}" ha vencido.\n\nPara realizar cambios y reactivar tus pantallas, renueva tu membresía anual con ConvierTV.`
-      );
+      triggerFeedback(`La suscripción de "${currentTenant.businessName}" ha vencido. Renueva para continuar.`, 'error');
       return false;
     }
     return true;
@@ -809,7 +897,7 @@ function AdminDashboard({ slug }: { slug: string }) {
         price: '',
         originalPrice: '',
         badge: '',
-        imageUrl: 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?w=600&auto=format&fit=crop&q=80',
+        imageUrl: '',
         description: '',
         isAvailable: true,
         isFeatured: false,
@@ -825,7 +913,7 @@ function AdminDashboard({ slug }: { slug: string }) {
     if (!currentTenant) return;
     const priceNum = parseFloat(prodForm.price);
     if (!prodForm.name || isNaN(priceNum)) {
-      alert('Por favor indica un nombre y un precio válido.');
+      triggerFeedback('Por favor indica un nombre y un precio válido.', 'error');
       return;
     }
     const origPriceNum = prodForm.originalPrice ? parseFloat(prodForm.originalPrice) : undefined;
@@ -1059,7 +1147,11 @@ function AdminDashboard({ slug }: { slug: string }) {
   // Desemparejar pantalla
   const handleUnpairScreen = async (screenId: string) => {
     if (!checkLicenseGuard()) return;
-    if (!confirm('¿Desvincular esta pantalla? La TV volverá a solicitar el código para mostrar contenido.')) return;
+    setUnpairConfirmId(screenId);
+  };
+
+  const handleUnpairScreenConfirmed = async (screenId: string) => {
+    setUnpairConfirmId(null);
     try {
       const res = await fetch(`/api/screens/${screenId}/unpair?slug=${slug}`, { method: 'DELETE' });
       if (res.ok) {
@@ -1067,10 +1159,10 @@ function AdminDashboard({ slug }: { slug: string }) {
         triggerFeedback('Pantalla desvinculada');
       } else {
         const data = await res.json();
-        alert(data.error || 'No se pudo desvincular la pantalla');
+        triggerFeedback(data.error || 'No se pudo desvincular la pantalla', 'error');
       }
     } catch {
-      alert('Error de conexión al desvincular');
+      triggerFeedback('Error de conexión al desvincular', 'error');
     }
   };
 
@@ -1124,7 +1216,12 @@ function AdminDashboard({ slug }: { slug: string }) {
   const handleDissolveFusion = async (groupId: string) => {
     if (!checkLicenseGuard()) return;
     if (!currentTenant) return;
-    if (!confirm('¿Separar pantallas fusionadas? Volverán a funcionar de manera independiente con sus configuraciones individuales.')) return;
+    setDissolveConfirmGroupId(groupId);
+  };
+
+  const handleDissolveFusionConfirmed = async (groupId: string) => {
+    setDissolveConfirmGroupId(null);
+    if (!currentTenant) return;
     try {
       const res = await fetch('/api/screens/fusion', {
         method: 'POST',
@@ -1140,10 +1237,10 @@ function AdminDashboard({ slug }: { slug: string }) {
         triggerFeedback('Fusión disuelta — Pantallas ahora independientes');
       } else {
         const data = await res.json();
-        alert(data.error || 'Error al disolver fusión');
+        triggerFeedback(data.error || 'Error al disolver fusión', 'error');
       }
     } catch {
-      alert('Error de conexión al disolver fusión');
+      triggerFeedback('Error de conexión al disolver fusión', 'error');
     }
   };
 
@@ -1167,13 +1264,20 @@ function AdminDashboard({ slug }: { slug: string }) {
   const handleUpdateCurrentScreen = async (fields: Partial<Screen>) => {
     if (!checkLicenseGuard()) return;
     if (!currentScreen) return;
-    await fetch(`/api/screens/${currentScreen.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(fields),
-    });
-    await loadData();
-    triggerFeedback('Configuración de TV sincronizada');
+    setUpdatingScreen(true);
+    try {
+      await fetch(`/api/screens/${currentScreen.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(fields),
+      });
+      await loadData();
+      triggerFeedback('Configuración de TV sincronizada');
+    } catch {
+      triggerFeedback('Error al guardar configuración', 'error');
+    } finally {
+      setUpdatingScreen(false);
+    }
   };
 
   const handleChangeDisplayMode = async (mode: DisplayMode) => {
@@ -1221,13 +1325,18 @@ function AdminDashboard({ slug }: { slug: string }) {
     }
   };
 
-  const handleDeleteBanner = async (bannerId: string) => {
+  const handleDeleteBanner = (bannerId: string, title?: string) => {
     if (!checkLicenseGuard()) return;
-    if (confirm('¿Eliminar este banner publicitario?')) {
-      await fetch(`/api/banners/${bannerId}`, { method: 'DELETE' });
-      await loadData();
-      triggerFeedback('Banner eliminado');
-    }
+    setBannerToDelete({ id: bannerId, title });
+  };
+
+  const handleDeleteBannerConfirmed = async () => {
+    if (!bannerToDelete) return;
+    const { id, title } = bannerToDelete;
+    setBannerToDelete(null);
+    await fetch(`/api/banners/${id}`, { method: 'DELETE' });
+    await loadData();
+    triggerFeedback(title ? `"${title}" eliminado` : 'Banner eliminado');
   };
 
   const handleToggleBanner = async (bannerId: string) => {
@@ -1314,7 +1423,7 @@ function AdminDashboard({ slug }: { slug: string }) {
 
   // Lista estructurada de módulos para Sidebar (Desktop) y Barra de Navegación (Mobile)
   const navItems: {
-    id: 'products' | 'categories' | 'screens' | 'banners' | 'mobile' | 'stats';
+    id: 'products' | 'screens' | 'banners' | 'mobile' | 'stats';
     label: string;
     shortLabel: string;
     description: string;
@@ -1329,14 +1438,6 @@ function AdminDashboard({ slug }: { slug: string }) {
       description: 'Gestiona tu inventario, precios y departamentos de venta',
       icon: Package,
       badge: products.length,
-    },
-    {
-      id: 'categories',
-      label: 'Horarios & Turnos',
-      shortLabel: 'Horarios',
-      description: 'Programa en qué horario se muestra cada departamento o categoría en TV',
-      icon: Clock,
-      badge: categories.length,
     },
     {
       id: 'screens',
@@ -1379,13 +1480,21 @@ function AdminDashboard({ slug }: { slug: string }) {
     <div className="admin-theme min-h-screen bg-[#0e1015] text-zinc-100 font-sans pb-28 lg:pb-0 selection:bg-amber-500 selection:text-zinc-950 transition-colors duration-200 flex flex-col lg:flex-row">
       {/* TOAST DE FEEDBACK MODERNO */}
       {feedbackMsg && (
-        <div className="fixed top-5 right-5 z-50 flex items-center gap-3 bg-zinc-900/95 dark:bg-[#181a24]/95 backdrop-blur-xl border border-emerald-500/40 text-white px-4 py-3 rounded-2xl shadow-2xl shadow-black/40 transition-all duration-300 animate-in slide-in-from-top-3 fade-in">
-          <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
-            <CheckCircle2 className="w-4 h-4" />
+        <div className={`fixed top-5 right-5 z-50 flex items-center gap-3 backdrop-blur-xl border text-white px-4 py-3 rounded-2xl shadow-2xl shadow-black/40 transition-all duration-300 animate-in slide-in-from-top-3 fade-in ${
+          feedbackMsg.type === 'error'
+            ? 'bg-rose-950/95 border-rose-500/40'
+            : 'bg-zinc-900/95 dark:bg-[#181a24]/95 border-emerald-500/40'
+        }`}>
+          <div className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 ${
+            feedbackMsg.type === 'error'
+              ? 'bg-rose-500/20 border-rose-500/30 text-rose-400'
+              : 'bg-emerald-500/20 border-emerald-500/30 text-emerald-400'
+          }`}>
+            {feedbackMsg.type === 'error' ? <XCircle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
           </div>
           <div>
-            <p className="text-xs font-black text-white">{feedbackMsg}</p>
-            <p className="text-[10px] text-zinc-400">Sincronizado en tiempo real</p>
+            <p className="text-xs font-black text-white">{feedbackMsg.text}</p>
+            <p className="text-[10px] text-zinc-400">{feedbackMsg.type === 'error' ? 'Ocurrió un error' : 'Sincronizado en tiempo real'}</p>
           </div>
         </div>
       )}
@@ -1530,6 +1639,23 @@ function AdminDashboard({ slug }: { slug: string }) {
               <MessageCircle className="w-3.5 h-3.5" /> Renovar por WhatsApp
             </a>
           )}
+          <div className="grid grid-cols-2 gap-2">
+            <Link
+              href={`/m/${currentTenant.slug}`}
+              target="_blank"
+              className="flex items-center justify-center gap-1.5 py-2 px-1 rounded-xl bg-white/[0.04] hover:bg-amber-500/10 hover:text-amber-400 hover:border-amber-500/20 text-zinc-300 text-[10px] font-bold transition border border-white/[0.04]"
+              title="Ver Catálogo QR Móvil"
+            >
+              <QrCode className="w-3.5 h-3.5 text-amber-400" /> Menú QR
+            </Link>
+            <button
+              onClick={onLock}
+              className="flex items-center justify-center gap-1.5 py-2 px-1 rounded-xl bg-white/[0.04] hover:bg-rose-500/10 hover:text-rose-400 hover:border-rose-500/20 text-zinc-300 text-[10px] font-bold transition border border-white/[0.04]"
+              title="Bloquear sesión de seguridad"
+            >
+              <Lock className="w-3.5 h-3.5 text-rose-400" /> Bloquear
+            </button>
+          </div>
           <div className="flex items-center justify-between pt-1">
             <span className="text-[11px] text-zinc-400 font-medium">Tema visual</span>
             <ThemeToggle variant="pill" size="md" />
@@ -1702,14 +1828,14 @@ function AdminDashboard({ slug }: { slug: string }) {
             desc: string;
             action?: () => void;
             actionLabel?: string;
-            tab?: 'categories' | 'screens';
+            tab?: 'products' | 'screens';
           }[] = [
             {
               num: 1,
               done: hasCategories,
               label: 'Crea tu primera categoría',
               desc: 'Agrupa tus productos (ej. Desayunos, Bebidas, Postres). Sin categoría no puedes agregar productos.',
-              action: () => { setActiveTab('categories'); },
+              action: () => { setActiveTab('products'); },
               actionLabel: 'Ir a Categorías →',
             },
             {
@@ -1875,175 +2001,281 @@ function AdminDashboard({ slug }: { slug: string }) {
                   <p className="text-xs text-zinc-500">Sin categorías. Crea una para organizar tus productos o departamentos.</p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                  {categories.map((cat, idx) => {
-                    const count = products.filter((p) => p.categoryId === cat.id).length;
-                    return (
-                      <div
-                        key={cat.id}
-                        className="flex items-center justify-between p-2.5 rounded-2xl bg-[#12141c] border border-white/[0.06] hover:border-white/[0.12] transition group"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div className="flex flex-col gap-0.5 opacity-40 group-hover:opacity-100 transition">
-                            <button
-                              type="button"
-                              onClick={() => handleMoveCategory(cat.id, 'up')}
-                              disabled={idx === 0}
-                              className="p-0.5 rounded hover:bg-white/[0.1] text-zinc-400 hover:text-white disabled:opacity-20 transition"
-                              title="Subir orden"
-                            >
-                              <ChevronUp className="w-3 h-3" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleMoveCategory(cat.id, 'down')}
-                              disabled={idx === categories.length - 1}
-                              className="p-0.5 rounded hover:bg-white/[0.1] text-zinc-400 hover:text-white disabled:opacity-20 transition"
-                              title="Bajar orden"
-                            >
-                              <ChevronDown className="w-3 h-3" />
-                            </button>
-                          </div>
-                          <div className="w-7 h-7 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center flex-shrink-0">
-                            <Tag className="w-3.5 h-3.5 text-amber-400" />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-xs font-bold text-white truncate">{cat.name}</p>
-                            <p className="text-[11px] text-zinc-500">{count} productos</p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1.5 flex-shrink-0">
-                          <button
-                            onClick={() => handleOpenCategoryModal(cat)}
-                            className="p-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-400 hover:text-white border border-white/[0.06] transition"
-                            title="Editar categoría"
+                <DndContext sensors={dndSensors} collisionDetection={closestCenter} onDragEnd={handleCategoryDragEnd}>
+                  <SortableContext items={categories.map((c) => c.id)} strategy={verticalListSortingStrategy}>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                      {categories.map((cat, idx) => {
+                        const count = products.filter((p) => p.categoryId === cat.id).length;
+                        return (
+                          <SortableItem key={cat.id} id={cat.id}>
+                            <div className="flex items-center justify-between p-2.5 rounded-2xl bg-[#12141c] border border-white/[0.06] hover:border-white/[0.12] transition group">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <div className="w-7 h-7 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center flex-shrink-0 cursor-grab active:cursor-grabbing">
+                                  <Tag className="w-3.5 h-3.5 text-amber-400" />
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold text-white truncate">{cat.name}</p>
+                                  <p className="text-[11px] text-zinc-500">{count} productos</p>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1.5 flex-shrink-0">
+                                <button
+                                  onClick={() => handleOpenCategoryModal(cat)}
+                                  className="p-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-400 hover:text-white border border-white/[0.06] transition"
+                                  title="Editar categoría"
+                                >
+                                  <Edit2 className="w-3 h-3" />
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteCategory(cat.id, cat.name)}
+                                  className="p-1.5 rounded-xl bg-white/[0.06] hover:bg-rose-500/20 text-zinc-500 hover:text-rose-400 border border-white/[0.06] hover:border-rose-500/30 transition"
+                                  title="Eliminar categoría"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            </div>
+                          </SortableItem>
+                        );
+                      })}
+                    </div>
+                  </SortableContext>
+                </DndContext>
+              )}
+            </div>
+
+            {/* DAYPARTING ACCORDION — Horarios de Turno */}
+            <div className="rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setDaypartingOpen((v) => !v)}
+                className="w-full flex items-center justify-between p-4 hover:bg-white/[0.02] transition"
+              >
+                <div className="flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-amber-400" />
+                  <h3 className="text-sm font-black text-white">Horarios & Turnos (Dayparting)</h3>
+                  <span className="text-[11px] text-zinc-400 bg-white/[0.06] px-2 py-0.5 rounded-lg border border-white/[0.06]">
+                    {categories.filter((c) => c.timeStart && c.timeEnd).length} programados
+                  </span>
+                </div>
+                <ChevronDown
+                  className={`w-4 h-4 text-zinc-400 transition-transform duration-200 ${
+                    daypartingOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {daypartingOpen && (
+                <div className="px-4 pb-4 space-y-3">
+                  {categories.length === 0 ? (
+                    <div className="text-center py-6">
+                      <p className="text-xs text-zinc-500">Crea categorías arriba para programar sus horarios.</p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {categories.map((category, idx) => {
+                        const count = products.filter((p) => p.categoryId === category.id).length;
+                        const hasSchedule = category.timeStart && category.timeEnd;
+                        return (
+                          <div
+                            key={category.id}
+                            className="p-4 rounded-2xl bg-[#12141c] border border-white/[0.06] flex items-center justify-between gap-3"
                           >
-                            <Edit2 className="w-3 h-3" />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteCategory(cat.id, cat.name)}
-                            className="p-1.5 rounded-xl bg-white/[0.06] hover:bg-rose-500/20 text-zinc-500 hover:text-rose-400 border border-white/[0.06] hover:border-rose-500/30 transition"
-                            title="Eliminar categoría"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-2">
+                                <h4 className="text-xs font-black text-white">{category.name}</h4>
+                                <span className="text-[10px] text-zinc-400 bg-white/[0.06] px-1.5 py-0.5 rounded border border-white/[0.06]">
+                                  {count} productos
+                                </span>
+                              </div>
+                              {hasSchedule ? (
+                                <div className="flex items-center gap-1.5 text-xs text-amber-400 font-bold">
+                                  <Clock className="w-3 h-3" />
+                                  <span>{category.timeStart} — {category.timeEnd}</span>
+                                </div>
+                              ) : (
+                                <div className="flex items-center gap-1.5 text-xs text-emerald-400">
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  <span>Todo el día</span>
+                                </div>
+                              )}
+                            </div>
+                            <button
+                              onClick={() => handleOpenScheduleModal(category)}
+                              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-amber-500/20 text-zinc-300 hover:text-amber-400 text-[11px] font-bold border border-white/[0.06] hover:border-amber-500/30 transition flex-shrink-0"
+                            >
+                              <Clock className="w-3 h-3" />
+                              {hasSchedule ? 'Editar' : 'Programar'}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="p-3 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-start gap-2">
+                    <Sparkles className="w-3.5 h-3.5 text-blue-400 flex-shrink-0 mt-0.5" />
+                    <p className="text-[11px] text-blue-300 leading-relaxed">
+                      <strong>Dayparting:</strong> Las categorías con horario solo se muestran en TV durante ese rango. Sin horario = visible todo el día.
+                    </p>
+                  </div>
                 </div>
               )}
             </div>
 
-            {/* BUSCADOR Y FILTROS DUALES (ESTADO + CATEGORÍA) */}
-            <div className="space-y-3">
-              <div className="relative">
-                <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={productSearch}
-                  onChange={(e) => setProductSearch(e.target.value)}
-                  placeholder="Buscar producto por nombre, descripción o etiqueta (ej. Tenis, Oferta, Paracetamol)..."
-                  className="w-full bg-[#181a24] border border-white/[0.08] rounded-2xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400 shadow-sm transition"
-                />
-              </div>
+            {/* BUSCADOR Y FILTROS */}
+            <div className="space-y-2">
+              {/* Row 1: búsqueda + accesos rápidos + toggle acordeón */}
+              <div className="flex gap-2 items-center">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={productSearch}
+                    onChange={(e) => setProductSearch(e.target.value)}
+                    placeholder="Buscar por nombre, descripción o etiqueta..."
+                    className="w-full bg-[#181a24] border border-white/[0.08] rounded-2xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400 transition"
+                  />
+                </div>
 
-              {/* Filtro por Canal y Estado de Producto */}
-              <div className="flex flex-wrap gap-2 items-center">
-                <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider mr-1">Filtrar:</span>
-                {[
-                  { id: 'all', label: `Todos (${products.length})` },
-                  { id: 'tv', label: `📺 En Pantalla TV (${products.filter((p) => p.isFeatured).length})` },
-                  { id: 'qr_only', label: `📱 Solo Catálogo QR (${products.filter((p) => !p.isFeatured && p.isAvailable).length})` },
-                  {
-                    id: 'promo',
-                    label: `🏷️ Promociones (${products.filter((p) => p.badge || p.originalPrice || p.isMonthlyPromo).length})`,
-                  },
-                  { id: 'available', label: `Disponibles (${products.filter((p) => p.isAvailable).length})` },
-                  { id: 'out_of_stock', label: `Agotados (${products.filter((p) => !p.isAvailable).length})` },
-                ].map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setStatusFilter(tab.id as 'all' | 'tv' | 'qr_only' | 'available' | 'out_of_stock' | 'promo')}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap ${
-                      statusFilter === tab.id
-                        ? 'bg-amber-500 text-zinc-950 font-black shadow-sm'
-                        : 'bg-white/[0.05] hover:bg-white/[0.08] text-zinc-300 border border-white/[0.06]'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
+                {/* Chips rápidos — solo los más usados */}
+                <div className="hidden sm:flex items-center gap-1.5">
+                  {([
+                    { id: 'all', label: 'Todos' },
+                    { id: 'tv', label: '📺 TV' },
+                    { id: 'out_of_stock', label: 'Agotados' },
+                  ] as { id: typeof statusFilter; label: string }[]).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setStatusFilter(f.id)}
+                      className={`px-3 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap ${
+                        statusFilter === f.id
+                          ? 'bg-amber-500 text-zinc-950 font-black shadow-sm'
+                          : 'bg-white/[0.05] hover:bg-white/[0.08] text-zinc-300 border border-white/[0.06]'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
 
-              {/* Filtro por categoría */}
-              <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none items-center">
-                <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider mr-1 shrink-0">Depto:</span>
+                {/* Botón acordeón de filtros */}
                 <button
-                  onClick={() => setSelectedCatFilter('all')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition ${
-                    selectedCatFilter === 'all'
-                      ? 'bg-amber-500 text-zinc-950 font-black shadow-md'
-                      : 'bg-[#181a24] text-zinc-400 hover:text-white border border-white/[0.08]'
+                  type="button"
+                  onClick={() => setFiltersOpen((v) => !v)}
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition whitespace-nowrap flex-shrink-0 ${
+                    filtersOpen || statusFilter !== 'all' || selectedCatFilter !== 'all'
+                      ? 'bg-amber-500/20 border-amber-500/40 text-amber-400'
+                      : 'bg-white/[0.05] border-white/[0.06] text-zinc-300 hover:bg-white/[0.08]'
                   }`}
                 >
-                  Todas ({products.length})
+                  <Sliders className="w-3.5 h-3.5" />
+                  Filtros
+                  {(statusFilter !== 'all' || selectedCatFilter !== 'all') && (
+                    <span className="w-4 h-4 rounded-full bg-amber-500 text-zinc-950 text-[9px] font-black flex items-center justify-center">
+                      {[statusFilter !== 'all' ? 1 : 0, selectedCatFilter !== 'all' ? 1 : 0].reduce((a, b) => a + b, 0)}
+                    </span>
+                  )}
+                  <ChevronDown className={`w-3 h-3 transition-transform ${filtersOpen ? 'rotate-180' : ''}`} />
                 </button>
-                {categories.map((cat) => (
-                  <button
-                    key={cat.id}
-                    onClick={() => setSelectedCatFilter(cat.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition ${
-                      selectedCatFilter === cat.id
-                        ? 'bg-amber-500 text-zinc-950 font-black shadow-md'
-                        : 'bg-[#181a24] text-zinc-400 hover:text-white border border-white/[0.08]'
-                    }`}
-                  >
-                    {cat.name}
-                  </button>
-                ))}
               </div>
+
+              {/* Acordeón expandible con todos los filtros */}
+              {filtersOpen && (
+                <div className="p-3.5 rounded-2xl bg-[#181a24] border border-white/[0.08] space-y-3 animate-in slide-in-from-top-1 duration-150">
+                  {/* Filtros de estado */}
+                  <div className="flex flex-wrap gap-2 items-center">
+                    <span className="text-[10px] font-black text-zinc-400 uppercase tracking-wider mr-1">Estado:</span>
+                    {[
+                      { id: 'all', label: `Todos (${products.length})` },
+                      { id: 'tv', label: `📺 En TV (${products.filter((p) => p.isFeatured).length})` },
+                      { id: 'qr_only', label: `📱 Solo QR (${products.filter((p) => !p.isFeatured && p.isAvailable).length})` },
+                      { id: 'promo', label: `🏷️ Promos (${products.filter((p) => p.badge || p.originalPrice || p.isMonthlyPromo).length})` },
+                      { id: 'available', label: `Disponibles (${products.filter((p) => p.isAvailable).length})` },
+                      { id: 'out_of_stock', label: `Agotados (${products.filter((p) => !p.isAvailable).length})` },
+                    ].map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setStatusFilter(tab.id as typeof statusFilter)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap ${
+                          statusFilter === tab.id
+                            ? 'bg-amber-500 text-zinc-950 font-black shadow-sm'
+                            : 'bg-white/[0.05] hover:bg-white/[0.08] text-zinc-300 border border-white/[0.06]'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Filtro por categoría */}
+                  <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none items-center">
+                    <span className="text-[10px] font-black text-zinc-400 uppercase tracking-wider mr-1 shrink-0">Depto:</span>
+                    <button
+                      onClick={() => setSelectedCatFilter('all')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition ${
+                        selectedCatFilter === 'all'
+                          ? 'bg-amber-500 text-zinc-950 font-black shadow-md'
+                          : 'bg-[#12141c] text-zinc-400 hover:text-white border border-white/[0.08]'
+                      }`}
+                    >
+                      Todas ({products.length})
+                    </button>
+                    {categories.map((cat) => (
+                      <button
+                        key={cat.id}
+                        onClick={() => setSelectedCatFilter(cat.id)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition ${
+                          selectedCatFilter === cat.id
+                            ? 'bg-amber-500 text-zinc-950 font-black shadow-md'
+                            : 'bg-[#12141c] text-zinc-400 hover:text-white border border-white/[0.08]'
+                        }`}
+                      >
+                        {cat.name}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Limpiar filtros */}
+                  {(statusFilter !== 'all' || selectedCatFilter !== 'all') && (
+                    <button
+                      onClick={() => { setStatusFilter('all'); setSelectedCatFilter('all'); }}
+                      className="text-[11px] text-zinc-400 hover:text-white transition"
+                    >
+                      ✕ Limpiar filtros
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* LISTA DE PRODUCTOS EN GRID RESPONSIVO */}
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-3.5">
-              {filteredProducts.map((product, idx) => {
-                const catName = categories.find((c) => c.id === product.categoryId)?.name;
-                return (
-                  <div
-                    key={product.id}
-                    className={`p-4 rounded-3xl border transition flex flex-col justify-between gap-3 group ${
-                      product.isAvailable
-                        ? 'bg-[#181a24] border-white/[0.08] shadow-sm hover:border-white/[0.16]'
-                        : 'bg-[#181a24]/50 border-white/[0.04] opacity-65'
-                    }`}
-                  >
-                    {/* FILA SUPERIOR: Foto + Información Principal + Reordenar */}
-                    <div className="flex items-start gap-3 min-w-0">
-                      {/* Botones de reordenar */}
-                      <div className="flex flex-col gap-0.5 opacity-40 group-hover:opacity-100 transition flex-shrink-0 pt-0.5">
-                        <button
-                          type="button"
-                          onClick={() => handleMoveProduct(product.id, 'up')}
-                          disabled={idx === 0}
-                          className="p-1 rounded hover:bg-white/[0.1] text-zinc-400 hover:text-white disabled:opacity-20 transition"
-                          title="Subir posición"
+            <DndContext sensors={dndSensors} collisionDetection={closestCenter} onDragEnd={handleProductDragEnd}>
+              <SortableContext items={filteredProducts.map((p) => p.id)} strategy={verticalListSortingStrategy}>
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-3.5">
+                  {filteredProducts.map((product, idx) => {
+                    const catName = categories.find((c) => c.id === product.categoryId)?.name;
+                    return (
+                      <SortableItem key={product.id} id={product.id}>
+                        <div
+                          className={`p-4 rounded-3xl border transition flex flex-col justify-between gap-3 ${
+                            product.isAvailable
+                              ? 'bg-[#181a24] border-white/[0.08] shadow-sm hover:border-white/[0.16]'
+                              : 'bg-[#181a24]/50 border-white/[0.04] opacity-65'
+                          }`}
                         >
-                          <ChevronUp className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleMoveProduct(product.id, 'down')}
-                          disabled={idx === filteredProducts.length - 1}
-                          className="p-1 rounded hover:bg-white/[0.1] text-zinc-400 hover:text-white disabled:opacity-20 transition"
-                          title="Bajar posición"
-                        >
-                          <ChevronDown className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                          {/* FILA SUPERIOR: Foto + Información Principal + Reordenar */}
+                          <div className="flex items-start gap-3 min-w-0">
+                            {/* Botón de arrastre */}
+                            <div className="flex flex-col gap-0.5 opacity-40 hover:opacity-100 transition flex-shrink-0 pt-0.5 cursor-grab active:cursor-grabbing">
+                              <div className="w-5 h-5 flex items-center justify-center text-zinc-500 hover:text-white">
+                                <span className="text-lg">⋮⋮</span>
+                              </div>
+                            </div>
 
-                      {/* Foto del producto */}
+                            {/* Foto del producto */}
                       <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden bg-[#14161f] flex-shrink-0 border border-white/[0.08] shadow-sm">
                         <img
                           src={product.imageUrl}
@@ -2162,121 +2394,27 @@ function AdminDashboard({ slug }: { slug: string }) {
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
-                    </div>
-                  </div>
-                );
-              })}
-
-              {filteredProducts.length === 0 && (
-                <div className="col-span-full text-center py-12 bg-[#181a24] rounded-3xl border border-white/[0.08] space-y-2">
-                  <Package className="w-8 h-8 text-zinc-600 mx-auto" />
-                  <p className="text-sm font-bold text-zinc-300">No se encontraron productos</p>
-                  <p className="text-xs text-zinc-500 max-w-sm mx-auto">
-                    Prueba cambiando los términos de búsqueda o los filtros de estado y categoría.
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* ============================================================== */}
-        {/* PESTAÑA 2: CATEGORÍAS & DAYPARTING (TURNOS HORARIOS)            */}
-        {/* ============================================================== */}
-        {activeTab === 'categories' && (
-          <div className="space-y-4">
-            <div className="lg:hidden">
-              <h2 className="text-lg font-black text-white">Horarios & Turnos (Dayparting)</h2>
-              <p className="text-xs text-zinc-400 mt-0.5">
-                Programa en qué horario se muestra cada departamento o categoría en tus Smart TVs.
-                <br />
-                Para crear o gestionar categorías ve a la pestaña <strong className="text-amber-400">Productos</strong>.
-              </p>
-            </div>
-
-            {categories.length === 0 ? (
-              <div className="text-center py-16 bg-[#181a24] rounded-3xl border border-white/[0.08]">
-                <Clock className="w-8 h-8 text-zinc-600 mx-auto mb-3" />
-                <p className="text-sm font-bold text-zinc-400">Sin departamentos o categorías disponibles</p>
-                <p className="text-xs text-zinc-500 mt-1">Crea categorías en la pestaña Productos primero.</p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {categories.map((category, idx) => {
-                  const count = products.filter((p) => p.categoryId === category.id).length;
-                  const hasSchedule = category.timeStart && category.timeEnd;
-                  return (
-                    <div
-                      key={category.id}
-                      className="p-4 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <div className="flex flex-col gap-0.5 opacity-40 hover:opacity-100 transition">
-                            <button
-                              type="button"
-                              onClick={() => handleMoveCategory(category.id, 'up')}
-                              disabled={idx === 0}
-                              className="p-0.5 rounded hover:bg-white/[0.1] text-zinc-400 hover:text-white disabled:opacity-20 transition"
-                              title="Subir"
-                            >
-                              <ChevronUp className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleMoveCategory(category.id, 'down')}
-                              disabled={idx === categories.length - 1}
-                              className="p-0.5 rounded hover:bg-white/[0.1] text-zinc-400 hover:text-white disabled:opacity-20 transition"
-                              title="Bajar"
-                            >
-                              <ChevronDown className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                          <div className="space-y-1.5">
-                            <div className="flex items-center gap-2">
-                              <h3 className="text-sm font-black text-white">{category.name}</h3>
-                              <span className="text-[11px] text-zinc-300 bg-white/[0.08] px-2.5 py-0.5 rounded-lg border border-white/[0.06]">
-                                {count} productos
-                              </span>
-                            </div>
-                            {hasSchedule ? (
-                              <div className="flex items-center gap-1.5 text-xs text-amber-400 font-bold">
-                                <Clock className="w-3.5 h-3.5" />
-                                <span>{category.timeStart} — {category.timeEnd}</span>
-                                <span className="text-[10px] font-medium text-amber-400/70 ml-1">programado</span>
-                              </div>
-                            ) : (
-                              <div className="flex items-center gap-1.5 text-xs text-emerald-400 font-medium">
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span>Visible todo el día</span>
-                              </div>
-                            )}
-                          </div>
                         </div>
+                        </div>
+                      </SortableItem>
+                    );
+                  })}
+                </div>
+              </SortableContext>
+            </DndContext>
 
-                        <button
-                          onClick={() => handleOpenScheduleModal(category)}
-                          className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-white/[0.08] hover:bg-amber-500/20 text-zinc-300 hover:text-amber-400 text-xs font-bold border border-white/[0.08] hover:border-amber-500/30 transition flex-shrink-0 active:scale-95"
-                        >
-                          <Clock className="w-3.5 h-3.5" />
-                          {hasSchedule ? 'Editar turno' : 'Programar'}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+            {filteredProducts.length === 0 && (
+              <div className="col-span-full text-center py-12 bg-[#181a24] rounded-3xl border border-white/[0.08] space-y-2">
+                <Package className="w-8 h-8 text-zinc-600 mx-auto" />
+                <p className="text-sm font-bold text-zinc-300">No se encontraron productos</p>
+                <p className="text-xs text-zinc-500 max-w-sm mx-auto">
+                  Prueba cambiando los términos de búsqueda o los filtros de estado y categoría.
+                </p>
               </div>
             )}
-
-            {/* Nota informativa sobre dayparting */}
-            <div className="p-3.5 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-start gap-2.5">
-              <Sparkles className="w-4 h-4 text-blue-400 flex-shrink-0 mt-0.5" />
-              <p className="text-[11px] text-blue-300 leading-relaxed">
-                <strong>Dayparting:</strong> Las categorías con horario solo se muestran en tu Smart TV durante ese rango. Categorías sin horario están visibles todo el día.
-              </p>
-            </div>
           </div>
         )}
+
 
         {/* ============================================================== */}
         {/* PESTAÑA 3: CONTROL DE SMART TVS (PANTALLAS)                    */}
@@ -2376,8 +2514,8 @@ function AdminDashboard({ slug }: { slug: string }) {
               </div>
             )}
 
-            {/* GRID DE 4 SLOTS EN FILA RESPONSIVA (3 pantallas base + 1 promo adicional) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            {/* GRID DE 3 SLOTS EN FILA RESPONSIVA (3 pantallas base) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {[0, 1, 2].map((slotIndex) => {
                 const sc = screens[slotIndex];
                 const slotNames = ['Entrada / Mostrador', 'Piso de Venta / Pasillo', 'Caja / Atención'];
@@ -2502,10 +2640,10 @@ function AdminDashboard({ slug }: { slug: string }) {
                             triggerFeedback(`Pantalla ${slotIndex + 1} habilitada`);
                           } else {
                             const data = await res.json();
-                            alert(data.error || 'No se pudo crear la pantalla');
+                            triggerFeedback(data.error || 'No se pudo crear la pantalla', 'error');
                           }
                         } catch {
-                          alert('Error de conexión al habilitar la pantalla');
+                          triggerFeedback('Error de conexión al habilitar la pantalla', 'error');
                         }
                       }}
                       className="p-4 rounded-3xl text-left border border-dashed border-white/[0.12] bg-[#181a24]/40 hover:border-amber-500/40 hover:bg-amber-500/[0.05] transition group flex flex-col justify-between min-h-[140px]"
@@ -2530,35 +2668,33 @@ function AdminDashboard({ slug }: { slug: string }) {
                   );
                 }
               })}
+            </div>
 
-              {/* SLOT 4: Tarjeta Promocional — Pantalla Extra */}
-              <div className="p-4 rounded-3xl text-left border border-amber-500/20 bg-gradient-to-br from-amber-500/[0.08] to-orange-500/[0.04] relative overflow-hidden flex flex-col justify-between min-h-[140px]">
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-1.5">
-                      <div className="w-7 h-7 rounded-xl bg-amber-500/20 flex items-center justify-center">
-                        <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                      </div>
-                      <span className="text-[11px] font-black uppercase tracking-wider text-amber-500">
-                        TV 4+
-                      </span>
-                    </div>
-                    <span className="text-[9px] font-black text-orange-400 bg-orange-500/15 border border-orange-500/25 px-1.5 py-0.5 rounded-md">
-                      EXPANSIÓN
-                    </span>
+            {/* SLOT 4: Tarjeta Promocional — Pantalla Extra */}
+            <div className="mt-4 p-4 rounded-3xl text-left border border-amber-500/20 bg-gradient-to-br from-amber-500/[0.08] to-orange-500/[0.04] relative overflow-hidden flex flex-col sm:flex-row sm:items-center justify-between min-h-[140px] sm:min-h-0 gap-4">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <div className="w-7 h-7 rounded-xl bg-amber-500/20 flex items-center justify-center">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
                   </div>
-                  <p className="text-xs font-bold text-amber-300">Más Pantallas</p>
-                  <p className="text-[10px] text-amber-400/80 mt-0.5 leading-relaxed">
-                    $500 MXN / año por pantalla adicional
-                  </p>
+                  <span className="text-[11px] font-black uppercase tracking-wider text-amber-500">
+                    TV 4+
+                  </span>
+                  <span className="text-[9px] font-black text-orange-400 bg-orange-500/15 border border-orange-500/25 px-1.5 py-0.5 rounded-md ml-2">
+                    EXPANSIÓN
+                  </span>
                 </div>
-                <button
-                  onClick={() => window.open('mailto:soporte@fluodelivery.com?subject=Solicitud%20pantalla%20extra', '_blank')}
-                  className="mt-3 w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-[10px] font-black transition shadow-md"
-                >
-                  Solicitar Pantalla Extra
-                </button>
+                <p className="text-xs font-bold text-amber-300">Más Pantallas</p>
+                <p className="text-[10px] text-amber-400/80 mt-0.5 leading-relaxed">
+                  $500 MXN / año por pantalla adicional
+                </p>
               </div>
+              <button
+                onClick={() => window.open('mailto:soporte@fluodelivery.com?subject=Solicitud%20pantalla%20extra', '_blank')}
+                className="py-2.5 px-6 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black transition shadow-md w-full sm:w-auto text-center"
+              >
+                Solicitar Pantalla Extra
+              </button>
             </div>
 
             {/* DETALLES Y CONFIGURACIÓN DE LA PANTALLA SELECCIONADA */}
@@ -2701,17 +2837,18 @@ function AdminDashboard({ slug }: { slug: string }) {
                     {/* 1. SUPER: Catálogo Dinámico */}
                     <button
                       type="button"
+                      disabled={updatingScreen}
                       onClick={() => handleChangeDisplayMode('super')}
                       className={`p-4 rounded-2xl border text-left transition flex flex-col justify-between ${
                         currentScreen.displayMode === 'super'
                           ? 'bg-amber-500 text-zinc-950 border-amber-400 font-black shadow-lg shadow-amber-500/20'
                           : 'bg-[#12141c] border-white/[0.06] text-zinc-300 hover:border-white/[0.14]'
-                      }`}
+                      } ${updatingScreen ? 'opacity-50 cursor-not-allowed' : ''}`}
                     >
                       <div>
                         <div className="flex items-center justify-between mb-2">
                           <div className={`p-2 rounded-xl ${currentScreen.displayMode === 'super' ? 'bg-zinc-950/20 text-zinc-950' : 'bg-amber-500/15 text-amber-400'}`}>
-                            <LayoutGrid className="w-4 h-4" />
+                            {updatingScreen && currentScreen.displayMode === 'super' ? <Loader2 className="w-4 h-4 animate-spin" /> : <LayoutGrid className="w-4 h-4" />}
                           </div>
                           {currentScreen.displayMode === 'super' && (
                             <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-950/20">
@@ -2729,17 +2866,18 @@ function AdminDashboard({ slug }: { slug: string }) {
                     {/* 2. BANNERS: Carrusel 1080p */}
                     <button
                       type="button"
+                      disabled={updatingScreen}
                       onClick={() => handleChangeDisplayMode('banners')}
                       className={`p-4 rounded-2xl border text-left transition flex flex-col justify-between ${
                         currentScreen.displayMode === 'banners'
                           ? 'bg-amber-500 text-zinc-950 border-amber-400 font-black shadow-lg shadow-amber-500/20'
                           : 'bg-[#12141c] border-white/[0.06] text-zinc-300 hover:border-white/[0.14]'
-                      }`}
+                      } ${updatingScreen ? 'opacity-50 cursor-not-allowed' : ''}`}
                     >
                       <div>
                         <div className="flex items-center justify-between mb-2">
                           <div className={`p-2 rounded-xl ${currentScreen.displayMode === 'banners' ? 'bg-zinc-950/20 text-zinc-950' : 'bg-amber-500/15 text-amber-400'}`}>
-                            <ImageIcon className="w-4 h-4" />
+                            {updatingScreen && currentScreen.displayMode === 'banners' ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImageIcon className="w-4 h-4" />}
                           </div>
                           {currentScreen.displayMode === 'banners' && (
                             <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-950/20">
@@ -2757,17 +2895,18 @@ function AdminDashboard({ slug }: { slug: string }) {
                     {/* 3. CADENA: Split Video + Catálogo */}
                     <button
                       type="button"
+                      disabled={updatingScreen}
                       onClick={() => handleChangeDisplayMode('cadena')}
                       className={`p-4 rounded-2xl border text-left transition flex flex-col justify-between ${
                         currentScreen.displayMode === 'cadena'
                           ? 'bg-amber-500 text-zinc-950 border-amber-400 font-black shadow-lg shadow-amber-500/20'
                           : 'bg-[#12141c] border-white/[0.06] text-zinc-300 hover:border-white/[0.14]'
-                      }`}
+                      } ${updatingScreen ? 'opacity-50 cursor-not-allowed' : ''}`}
                     >
                       <div>
                         <div className="flex items-center justify-between mb-2">
                           <div className={`p-2 rounded-xl ${currentScreen.displayMode === 'cadena' ? 'bg-zinc-950/20 text-zinc-950' : 'bg-amber-500/15 text-amber-400'}`}>
-                            <Film className="w-4 h-4" />
+                            {updatingScreen && currentScreen.displayMode === 'cadena' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Film className="w-4 h-4" />}
                           </div>
                           {!currentTenant.isPremiumEnabled ? (
                             <Lock className="w-3.5 h-3.5 text-zinc-500" />
@@ -2787,17 +2926,18 @@ function AdminDashboard({ slug }: { slug: string }) {
                     {/* 4. REPRODUCTOR: Live Streaming / PIP */}
                     <button
                       type="button"
+                      disabled={updatingScreen}
                       onClick={() => handleChangeDisplayMode('reproductor')}
                       className={`p-4 rounded-2xl border text-left transition flex flex-col justify-between ${
                         currentScreen.displayMode === 'reproductor'
                           ? 'bg-amber-500 text-zinc-950 border-amber-400 font-black shadow-lg shadow-amber-500/20'
                           : 'bg-[#12141c] border-white/[0.06] text-zinc-300 hover:border-white/[0.14]'
-                      }`}
+                      } ${updatingScreen ? 'opacity-50 cursor-not-allowed' : ''}`}
                     >
                       <div>
                         <div className="flex items-center justify-between mb-2">
                           <div className={`p-2 rounded-xl ${currentScreen.displayMode === 'reproductor' ? 'bg-zinc-950/20 text-zinc-950' : 'bg-amber-500/15 text-amber-400'}`}>
-                            <Play className="w-4 h-4" />
+                            {updatingScreen && currentScreen.displayMode === 'reproductor' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
                           </div>
                           {!currentTenant.isPremiumEnabled ? (
                             <Lock className="w-3.5 h-3.5 text-zinc-500" />
@@ -2990,11 +3130,9 @@ function AdminDashboard({ slug }: { slug: string }) {
                       <p className="text-[11px] text-zinc-400">Texto continuo en la parte inferior de la pantalla</p>
                     </div>
                     <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
-                      <input
-                        type="checkbox"
+                      <ToggleSwitch
                         checked={currentScreen.tickerEnabled}
-                        onChange={(e) => handleUpdateCurrentScreen({ tickerEnabled: e.target.checked })}
-                        className="w-4 h-4 rounded accent-amber-500 cursor-pointer"
+                        onChange={(val) => handleUpdateCurrentScreen({ tickerEnabled: val })}
                       />
                       Mostrar en TV
                     </label>
@@ -3013,11 +3151,9 @@ function AdminDashboard({ slug }: { slug: string }) {
                       Permite a los clientes escanear con su teléfono para abrir el catálogo digital interactivo
                     </p>
                   </div>
-                  <input
-                    type="checkbox"
+                  <ToggleSwitch
                     checked={currentScreen.qrEnabled}
-                    onChange={(e) => handleUpdateCurrentScreen({ qrEnabled: e.target.checked })}
-                    className="w-4 h-4 accent-amber-500 cursor-pointer"
+                    onChange={(val) => handleUpdateCurrentScreen({ qrEnabled: val })}
                   />
                 </div>
 
@@ -3099,10 +3235,10 @@ function AdminDashboard({ slug }: { slug: string }) {
                         triggerFeedback('¡Pantalla 1 activada con éxito!');
                       } else {
                         const data = await res.json();
-                        alert(data.error || 'No se pudo activar la pantalla');
+                        triggerFeedback(data.error || 'No se pudo activar la pantalla', 'error');
                       }
                     } catch {
-                      alert('Error de conexión al activar la pantalla');
+                      triggerFeedback('Error de conexión al activar la pantalla', 'error');
                     }
                   }}
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-zinc-950 font-black text-xs shadow-xl shadow-amber-500/20 transition active:scale-95"
@@ -3267,84 +3403,74 @@ function AdminDashboard({ slug }: { slug: string }) {
                     </p>
                   </div>
                 ) : (
-                  banners.map((b, idx) => (
-                    <div
-                      key={b.id}
-                      className={`rounded-3xl border overflow-hidden transition shadow-sm flex ${
-                        b.isActive ? 'bg-[#181a24] border-white/[0.08]' : 'bg-[#181a24]/50 border-white/[0.04] opacity-60'
-                      }`}
-                    >
-                      {/* Columna de reordenar */}
-                      <div className="flex flex-col items-center justify-center px-2.5 bg-white/[0.02] border-r border-white/[0.06] gap-1 flex-shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleMoveBanner(b.id, 'up')}
-                          disabled={idx === 0}
-                          className="p-1 rounded hover:bg-white/[0.1] text-zinc-500 hover:text-white disabled:opacity-20 transition"
-                          title="Subir posición"
-                        >
-                          <ChevronUp className="w-4 h-4" />
-                        </button>
-                        <span className="text-[10px] font-mono text-zinc-400 font-bold">#{idx + 1}</span>
-                        <button
-                          type="button"
-                          onClick={() => handleMoveBanner(b.id, 'down')}
-                          disabled={idx === banners.length - 1}
-                          className="p-1 rounded hover:bg-white/[0.1] text-zinc-500 hover:text-white disabled:opacity-20 transition"
-                          title="Bajar posición"
-                        >
-                          <ChevronDown className="w-4 h-4" />
-                        </button>
-                      </div>
+                  <DndContext sensors={dndSensors} collisionDetection={closestCenter} onDragEnd={handleBannerDragEnd}>
+                    <SortableContext items={banners.map((b) => b.id)} strategy={verticalListSortingStrategy}>
+                      {banners.map((b, idx) => (
+                        <SortableItem key={b.id} id={b.id}>
+                          <div
+                            className={`rounded-3xl border overflow-hidden transition shadow-sm flex ${
+                              b.isActive ? 'bg-[#181a24] border-white/[0.08]' : 'bg-[#181a24]/50 border-white/[0.04] opacity-60'
+                            }`}
+                          >
+                            {/* Columna de reordenar */}
+                            <div className="flex flex-col items-center justify-center px-2.5 bg-white/[0.02] border-r border-white/[0.06] gap-1 flex-shrink-0 cursor-grab active:cursor-grabbing">
+                              <div className="w-5 h-5 flex items-center justify-center text-zinc-500 hover:text-white">
+                                <span className="text-lg">⋮⋮</span>
+                              </div>
+                              <span className="text-[10px] font-mono text-zinc-400 font-bold">#{idx + 1}</span>
+                            </div>
 
-                      <div className="flex-1 min-w-0 flex flex-col justify-between">
-                        <div className="relative h-40 w-full bg-[#14161f] overflow-hidden group">
-                          <img src={b.imageUrl} alt={b.title || 'Banner'} className="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
-                          <div className="absolute top-2 left-2 flex items-center gap-1.5">
-                            <span className="bg-black/70 backdrop-blur-md px-2.5 py-0.5 rounded-lg text-[10px] font-mono font-bold text-amber-400 uppercase border border-white/[0.1]">
-                              {b.orientation === 'portrait' ? 'Vertical 9:16' : 'Horizontal 16:9'}
-                            </span>
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg backdrop-blur-md border ${
-                              b.isActive
-                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-                                : 'bg-black/70 text-zinc-400 border-white/[0.1]'
-                            }`}>
-                              {b.isActive ? 'Activo en TV' : 'Pausado'}
-                            </span>
+                            <div className="flex-1 min-w-0 flex flex-col justify-between">
+                              <div className="relative h-40 w-full bg-[#14161f] overflow-hidden group">
+                                <img src={b.imageUrl} alt={b.title || 'Banner'} className="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
+                                <div className="absolute top-2 left-2 flex items-center gap-1.5">
+                                  <span className="bg-black/70 backdrop-blur-md px-2.5 py-0.5 rounded-lg text-[10px] font-mono font-bold text-amber-400 uppercase border border-white/[0.1]">
+                                    {b.orientation === 'portrait' ? 'Vertical 9:16' : 'Horizontal 16:9'}
+                                  </span>
+                                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg backdrop-blur-md border ${
+                                    b.isActive
+                                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                                      : 'bg-black/70 text-zinc-400 border-white/[0.1]'
+                                  }`}>
+                                    {b.isActive ? 'Activo en TV' : 'Pausado'}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="p-3.5 flex items-center justify-between gap-3">
+                                <p className="text-xs font-black text-white truncate max-w-[240px]">
+                                  {b.title || 'Banner sin título'}
+                                </p>
+
+                                <div className="flex items-center gap-2 flex-shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleBanner(b.id)}
+                                    className={`px-3 py-1 rounded-xl text-xs font-bold transition active:scale-95 ${
+                                      b.isActive
+                                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                                        : 'bg-white/[0.06] text-zinc-400 border border-white/[0.06]'
+                                    }`}
+                                  >
+                                    {b.isActive ? 'Pausar' : 'Activar'}
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteBanner(b.id, b.title)}
+                                    className="p-2 rounded-xl bg-white/[0.06] hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 border border-white/[0.06] hover:border-rose-500/30 transition active:scale-95"
+                                    title="Eliminar banner"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
                           </div>
-                        </div>
-
-                        <div className="p-3.5 flex items-center justify-between gap-3">
-                          <p className="text-xs font-black text-white truncate max-w-[240px]">
-                            {b.title || 'Banner sin título'}
-                          </p>
-
-                          <div className="flex items-center gap-2 flex-shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => handleToggleBanner(b.id)}
-                              className={`px-3 py-1 rounded-xl text-xs font-bold transition active:scale-95 ${
-                                b.isActive
-                                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                                  : 'bg-white/[0.06] text-zinc-400 border border-white/[0.06]'
-                              }`}
-                            >
-                              {b.isActive ? 'Pausar' : 'Activar'}
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteBanner(b.id)}
-                              className="p-2 rounded-xl bg-white/[0.06] hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 border border-white/[0.06] hover:border-rose-500/30 transition active:scale-95"
-                              title="Eliminar banner"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  ))
+                        </SortableItem>
+                      ))}
+                    </SortableContext>
+                  </DndContext>
                 )}
               </div>
             </div>
@@ -3375,11 +3501,9 @@ function AdminDashboard({ slug }: { slug: string }) {
                         Muestra un aviso emergente con tus mejores ofertas al abrir el catálogo móvil
                       </p>
                     </div>
-                    <input
-                      type="checkbox"
+                    <ToggleSwitch
                       checked={mobilePromo.popupEnabled}
-                      onChange={(e) => setMobilePromo({ ...mobilePromo, popupEnabled: e.target.checked })}
-                      className="w-5 h-5 accent-amber-500 cursor-pointer"
+                      onChange={(val) => setMobilePromo({ ...mobilePromo, popupEnabled: val })}
                     />
                   </div>
 
@@ -3412,8 +3536,7 @@ function AdminDashboard({ slug }: { slug: string }) {
                     value={mobilePromo.popupImageUrl || ''}
                     onChange={(url) => setMobilePromo({ ...mobilePromo, popupImageUrl: url })}
                     accept="image"
-                    presets={IMAGE_PRESETS}
-                    placeholder="https://images.unsplash.com/..."
+                    placeholder="https://ejemplo.com/imagen.jpg"
                     helpText="Esta imagen aparecerá en el teléfono de tus clientes al escanear el código QR."
                   />
 
@@ -4005,7 +4128,7 @@ function AdminDashboard({ slug }: { slug: string }) {
       {/* ============================================================== */}
       {productModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-[#181a24] border border-white/[0.1] rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="bg-[#181a24] border border-white/[0.1] rounded-3xl max-w-4xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
               <div>
                 <h3 className="text-base font-black text-white">
@@ -4022,203 +4145,203 @@ function AdminDashboard({ slug }: { slug: string }) {
               </button>
             </div>
 
-            <form onSubmit={handleSaveProduct} className="space-y-4">
-              <div>
-                <label className="text-xs font-bold text-zinc-300 block mb-1">Nombre del Producto / Artículo:</label>
-                <input
-                  type="text"
-                  value={prodForm.name}
-                  onChange={(e) => setProdForm({ ...prodForm, name: e.target.value })}
-                  className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
-                  placeholder="Ej. Tenis Deportivos, Café Americano, Paracetamol 500mg, Refresco 600ml..."
-                  required
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
+            <form onSubmit={handleSaveProduct} className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+              {/* COLUMNA IZQUIERDA: Campos de texto */}
+              <div className="md:col-span-7 space-y-4">
                 <div>
-                  <label className="text-xs font-bold text-zinc-300 block mb-1">Precio ($ MXN):</label>
+                  <label className="text-xs font-bold text-zinc-300 block mb-1">Nombre del Producto / Artículo:</label>
                   <input
-                    type="number"
-                    step="0.5"
-                    value={prodForm.price}
-                    onChange={(e) => setProdForm({ ...prodForm, price: e.target.value })}
-                    className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
-                    placeholder="35.00"
+                    type="text"
+                    value={prodForm.name}
+                    onChange={(e) => setProdForm({ ...prodForm, name: e.target.value })}
+                    className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
+                    placeholder="Ej. Tenis Deportivos, Café Americano, Paracetamol 500mg, Refresco 600ml..."
                     required
                   />
                 </div>
 
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-bold text-zinc-300 block mb-1">Precio ($ MXN):</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={prodForm.price}
+                      onChange={(e) => setProdForm({ ...prodForm, price: e.target.value })}
+                      className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
+                      placeholder="35.00"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-zinc-400 block mb-1">Precio Antes (Opcional tachado):</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={prodForm.originalPrice}
+                      onChange={(e) => setProdForm({ ...prodForm, originalPrice: e.target.value })}
+                      className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
+                      placeholder="45.00"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-xs font-bold text-zinc-300 block mb-1">Departamento / Categoría:</label>
+                    <select
+                      value={prodForm.categoryId}
+                      onChange={(e) => setProdForm({ ...prodForm, categoryId: e.target.value })}
+                      className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-amber-400"
+                    >
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs font-bold text-zinc-300">Etiqueta Especial (Badge):</label>
+                      <span className="text-[10px] text-zinc-500">Opcional</span>
+                    </div>
+                    <input
+                      type="text"
+                      value={prodForm.badge}
+                      onChange={(e) => setProdForm({ ...prodForm, badge: e.target.value })}
+                      className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 text-xs text-white uppercase focus:outline-none focus:border-amber-400"
+                      placeholder="Ej. OFERTA, NUEVO, 2x1, RECOMENDADO"
+                    />
+
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      {BADGE_PRESETS.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() =>
+                            setProdForm({ ...prodForm, badge: prodForm.badge === preset ? '' : preset })
+                          }
+                          className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition ${
+                            prodForm.badge === preset
+                              ? 'bg-amber-500 text-zinc-950 font-black shadow-sm'
+                              : 'bg-white/[0.05] hover:bg-white/[0.1] text-zinc-300 border border-white/[0.08]'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
                 <div>
-                  <label className="text-xs font-bold text-zinc-400 block mb-1">Precio Antes (Opcional tachado):</label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    value={prodForm.originalPrice}
-                    onChange={(e) => setProdForm({ ...prodForm, originalPrice: e.target.value })}
-                    className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
-                    placeholder="45.00"
+                  <label className="text-xs font-bold text-zinc-300 block mb-1">Descripción / Especificaciones:</label>
+                  <textarea
+                    value={prodForm.description}
+                    onChange={(e) => setProdForm({ ...prodForm, description: e.target.value })}
+                    rows={2}
+                    className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl p-3 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
+                    placeholder="Describe especificaciones, presentación, ingredientes, tallas o detalles relevantes..."
                   />
+                </div>
+
+                <div className="space-y-2.5 pt-3 border-t border-white/[0.08]">
+                  <p className="text-[11px] font-black uppercase tracking-wider text-zinc-400">Canales de Visualización:</p>
+
+                  <label className={`flex items-start gap-3 p-3 rounded-2xl border cursor-pointer transition ${
+                    prodForm.isFeatured
+                      ? 'bg-blue-500/15 border-blue-500/40'
+                      : 'bg-white/[0.02] border-white/[0.06] hover:bg-white/[0.05]'
+                  }`}>
+                    <input
+                      type="checkbox"
+                      checked={prodForm.isFeatured}
+                      onChange={(e) => setProdForm({ ...prodForm, isFeatured: e.target.checked })}
+                      className="w-4 h-4 rounded accent-blue-500 mt-0.5"
+                    />
+                    <div>
+                      <span className="text-xs font-black text-white flex items-center gap-1.5">
+                        <Tv className="w-3.5 h-3.5 text-blue-400" /> Proyectar en Pantalla Smart TV
+                      </span>
+                      <p className="text-[10px] text-zinc-400 mt-0.5 leading-snug">
+                        Rotará en el carrusel de tus pantallas físicas en el local (ideal para ofertas y combos estrella).
+                      </p>
+                    </div>
+                  </label>
+
+                  <label className={`flex items-start gap-3 p-3 rounded-2xl border cursor-pointer transition ${
+                    prodForm.isAvailable
+                      ? 'bg-amber-500/15 border-amber-500/40'
+                      : 'bg-white/[0.02] border-white/[0.06] hover:bg-white/[0.05]'
+                  }`}>
+                    <input
+                      type="checkbox"
+                      checked={prodForm.isAvailable}
+                      onChange={(e) => setProdForm({ ...prodForm, isAvailable: e.target.checked })}
+                      className="w-4 h-4 rounded accent-amber-500 mt-0.5"
+                    />
+                    <div>
+                      <span className="text-xs font-black text-white flex items-center gap-1.5">
+                        <Smartphone className="w-3.5 h-3.5 text-amber-400" /> Disponible en Catálogo QR Móvil
+                      </span>
+                      <p className="text-[10px] text-zinc-400 mt-0.5 leading-snug">
+                        Visible para clientes que escaneen el código QR desde su celular (inventario general).
+                      </p>
+                    </div>
+                  </label>
+
+                  <label className={`flex items-start gap-3 p-3 rounded-2xl border cursor-pointer transition ${
+                    prodForm.isMonthlyPromo
+                      ? 'bg-purple-500/15 border-purple-500/40'
+                      : 'bg-white/[0.02] border-white/[0.06] hover:bg-white/[0.05]'
+                  }`}>
+                    <input
+                      type="checkbox"
+                      checked={prodForm.isMonthlyPromo}
+                      onChange={(e) => setProdForm({ ...prodForm, isMonthlyPromo: e.target.checked })}
+                      className="w-4 h-4 rounded accent-purple-500 mt-0.5"
+                    />
+                    <div>
+                      <span className="text-xs font-black text-white flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-purple-400" /> Destacar en sección Ofertas del Catálogo QR
+                      </span>
+                      <p className="text-[10px] text-zinc-400 mt-0.5 leading-snug">
+                        Aparecerá en la pestaña principal de ofertas destacadas en el teléfono del cliente.
+                      </p>
+                    </div>
+                  </label>
                 </div>
               </div>
 
-              <div className="space-y-3">
-                <div>
-                  <label className="text-xs font-bold text-zinc-300 block mb-1">Departamento / Categoría:</label>
-                  <select
-                    value={prodForm.categoryId}
-                    onChange={(e) => setProdForm({ ...prodForm, categoryId: e.target.value })}
-                    className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-amber-400"
-                  >
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-bold text-zinc-300">Etiqueta Especial (Badge):</label>
-                    <span className="text-[10px] text-zinc-500">Opcional</span>
-                  </div>
-                  <input
-                    type="text"
-                    value={prodForm.badge}
-                    onChange={(e) => setProdForm({ ...prodForm, badge: e.target.value })}
-                    className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 text-xs text-white uppercase focus:outline-none focus:border-amber-400"
-                    placeholder="Ej. OFERTA, NUEVO, 2x1, RECOMENDADO"
-                  />
-
-                  {/* Chips rápidos de badges para cualquier negocio */}
-                  <div className="flex flex-wrap gap-1.5 mt-2">
-                    {BADGE_PRESETS.map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() =>
-                          setProdForm({ ...prodForm, badge: prodForm.badge === preset ? '' : preset })
-                        }
-                        className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition ${
-                          prodForm.badge === preset
-                            ? 'bg-amber-500 text-zinc-950 font-black shadow-sm'
-                            : 'bg-white/[0.05] hover:bg-white/[0.1] text-zinc-300 border border-white/[0.08]'
-                        }`}
-                      >
-                        {preset}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Imagen con subida desde dispositivo, presets y preview */}
-              <MediaUpload
-                label="Fotografía del Producto"
-                value={prodForm.imageUrl}
-                onChange={(url) => setProdForm({ ...prodForm, imageUrl: url })}
-                accept="image"
-                presets={IMAGE_PRESETS}
-                helpText="Toma una foto con tu celular o elige un archivo desde tu dispositivo. También puedes ingresar un link web o elegir una foto rápida."
-                required
-              />
-
-              <div>
-                <label className="text-xs font-bold text-zinc-300 block mb-1">Descripción / Especificaciones:</label>
-                <textarea
-                  value={prodForm.description}
-                  onChange={(e) => setProdForm({ ...prodForm, description: e.target.value })}
-                  rows={2}
-                  className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl p-3 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
-                  placeholder="Describe especificaciones, presentación, ingredientes, tallas o detalles relevantes..."
+              {/* COLUMNA DERECHA: Imagen sticky y botones de acción */}
+              <div className="md:col-span-5 space-y-4 md:sticky md:top-0">
+                <MediaUpload
+                  label="Fotografía del Producto"
+                  value={prodForm.imageUrl}
+                  onChange={(url) => setProdForm({ ...prodForm, imageUrl: url })}
+                  accept="image"
+                  helpText="Toma una foto con tu celular o elige un archivo desde tu dispositivo, o ingresa un enlace web."
+                  required
                 />
-              </div>
 
-              <div className="space-y-2.5 pt-3 border-t border-white/[0.08]">
-                <p className="text-[11px] font-black uppercase tracking-wider text-zinc-400">Canales de Visualización:</p>
-
-                {/* Canal 1: TV */}
-                <label className={`flex items-start gap-3 p-3 rounded-2xl border cursor-pointer transition ${
-                  prodForm.isFeatured
-                    ? 'bg-blue-500/15 border-blue-500/40'
-                    : 'bg-white/[0.02] border-white/[0.06] hover:bg-white/[0.05]'
-                }`}>
-                  <input
-                    type="checkbox"
-                    checked={prodForm.isFeatured}
-                    onChange={(e) => setProdForm({ ...prodForm, isFeatured: e.target.checked })}
-                    className="w-4 h-4 rounded accent-blue-500 mt-0.5"
-                  />
-                  <div>
-                    <span className="text-xs font-black text-white flex items-center gap-1.5">
-                      <Tv className="w-3.5 h-3.5 text-blue-400" /> Proyectar en Pantalla Smart TV
-                    </span>
-                    <p className="text-[10px] text-zinc-400 mt-0.5 leading-snug">
-                      Rotará en el carrusel de tus pantallas físicas en el local (ideal para ofertas y combos estrella).
-                    </p>
-                  </div>
-                </label>
-
-                {/* Canal 2: QR */}
-                <label className={`flex items-start gap-3 p-3 rounded-2xl border cursor-pointer transition ${
-                  prodForm.isAvailable
-                    ? 'bg-amber-500/15 border-amber-500/40'
-                    : 'bg-white/[0.02] border-white/[0.06] hover:bg-white/[0.05]'
-                }`}>
-                  <input
-                    type="checkbox"
-                    checked={prodForm.isAvailable}
-                    onChange={(e) => setProdForm({ ...prodForm, isAvailable: e.target.checked })}
-                    className="w-4 h-4 rounded accent-amber-500 mt-0.5"
-                  />
-                  <div>
-                    <span className="text-xs font-black text-white flex items-center gap-1.5">
-                      <Smartphone className="w-3.5 h-3.5 text-amber-400" /> Disponible en Catálogo QR Móvil
-                    </span>
-                    <p className="text-[10px] text-zinc-400 mt-0.5 leading-snug">
-                      Visible para clientes que escaneen el código QR desde su celular (inventario general).
-                    </p>
-                  </div>
-                </label>
-
-                {/* Canal 3: Promo QR */}
-                <label className={`flex items-start gap-3 p-3 rounded-2xl border cursor-pointer transition ${
-                  prodForm.isMonthlyPromo
-                    ? 'bg-purple-500/15 border-purple-500/40'
-                    : 'bg-white/[0.02] border-white/[0.06] hover:bg-white/[0.05]'
-                }`}>
-                  <input
-                    type="checkbox"
-                    checked={prodForm.isMonthlyPromo}
-                    onChange={(e) => setProdForm({ ...prodForm, isMonthlyPromo: e.target.checked })}
-                    className="w-4 h-4 rounded accent-purple-500 mt-0.5"
-                  />
-                  <div>
-                    <span className="text-xs font-black text-white flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-purple-400" /> Destacar en sección Ofertas del Catálogo QR
-                    </span>
-                    <p className="text-[10px] text-zinc-400 mt-0.5 leading-snug">
-                      Aparecerá en la pestaña principal de ofertas destacadas en el teléfono del cliente.
-                    </p>
-                  </div>
-                </label>
-              </div>
-
-              <div className="flex gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setProductModalOpen(false)}
-                  className="flex-1 py-3 rounded-2xl bg-white/[0.08] hover:bg-white/[0.14] text-zinc-300 text-xs font-bold transition"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black shadow-lg shadow-amber-500/20 transition"
-                >
-                  {editingProduct ? 'Guardar Cambios' : 'Crear Producto'}
-                </button>
+                <div className="flex gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setProductModalOpen(false)}
+                    className="flex-1 py-3 rounded-2xl bg-white/[0.08] hover:bg-white/[0.14] text-zinc-300 text-xs font-bold transition"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="flex-1 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black shadow-lg shadow-amber-500/20 transition"
+                  >
+                    {editingProduct ? 'Guardar Cambios' : 'Crear Producto'}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
@@ -4371,11 +4494,9 @@ function AdminDashboard({ slug }: { slug: string }) {
                   <p className="text-xs font-bold text-white">Todo el día</p>
                   <p className="text-[11px] text-zinc-400">Visible en TV sin restricción de horario</p>
                 </div>
-                <input
-                  type="checkbox"
+                <ToggleSwitch
                   checked={scheduleForm.allDay}
-                  onChange={(e) => setScheduleForm({ ...scheduleForm, allDay: e.target.checked, timeStart: '', timeEnd: '' })}
-                  className="w-5 h-5 accent-amber-500 cursor-pointer"
+                  onChange={(val) => setScheduleForm({ ...scheduleForm, allDay: val, timeStart: '', timeEnd: '' })}
                 />
               </label>
 
@@ -4480,7 +4601,7 @@ function AdminDashboard({ slug }: { slug: string }) {
                             onChange={(e) => {
                               if (e.target.checked) {
                                 if (selectedScreensToFuse.length >= 3) {
-                                  alert('Puedes fusionar hasta 3 pantallas');
+                                  triggerFeedback('Máximo 3 pantallas por grupo de fusión', 'error');
                                   return;
                                 }
                                 setSelectedScreensToFuse([...selectedScreensToFuse, sc.id]);
@@ -4647,6 +4768,48 @@ function AdminDashboard({ slug }: { slug: string }) {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={unpairConfirmId !== null}
+        title="¿Desvincular pantalla?"
+        description="La TV volverá a solicitar el código para mostrar contenido."
+        confirmLabel="Sí, desvincular"
+        variant="warning"
+        icon={<Unlink className="w-6 h-6" />}
+        onConfirm={() => {
+          if (unpairConfirmId) {
+            handleUnpairScreenConfirmed(unpairConfirmId);
+          }
+        }}
+        onCancel={() => setUnpairConfirmId(null)}
+      />
+
+      <ConfirmDialog
+        open={dissolveConfirmGroupId !== null}
+        title="¿Separar pantallas fusionadas?"
+        description="Volverán a funcionar de manera independiente con sus configuraciones individuales."
+        confirmLabel="Sí, separar"
+        variant="warning"
+        icon={<Layers className="w-6 h-6" />}
+        onConfirm={() => {
+          if (dissolveConfirmGroupId) {
+            handleDissolveFusionConfirmed(dissolveConfirmGroupId);
+          }
+        }}
+        onCancel={() => setDissolveConfirmGroupId(null)}
+      />
+
+      <ConfirmDialog
+        open={bannerToDelete !== null}
+        title="¿Eliminar banner publicitario?"
+        description="El banner se eliminará de la rotación permanentemente."
+        confirmLabel="Sí, eliminar"
+        variant="danger"
+        onConfirm={() => {
+          handleDeleteBannerConfirmed();
+        }}
+        onCancel={() => setBannerToDelete(null)}
+      />
     </div>
   );
 }

@@ -45,3 +45,7 @@ VPS/
 ultima_conversacion.txt
 respuesta*.txt
 estado_vps.txt
+
+# uploaded user media
+/public/uploads/*
+!/public/uploads/.gitkeep

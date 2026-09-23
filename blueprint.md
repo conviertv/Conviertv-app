@@ -70,6 +70,31 @@ Next.js 16 + React 19 + PostgreSQL en producción sobre VPS Hostinger con Coolif
 
 ## 4. Cambios hechos
 
+- [2026-09-23] Optimización Visual de Smart TV & QR Flotante (`src/app/tv/[slug]/page.tsx`):
+  - Se eliminó la barra completa inferior que mostraba el texto de licencia (`Pantalla autorizada para... Licencia #LCN-...`), limpiando la pantalla de datos innecesarios para el comensal/cliente.
+  - Cuando el código QR está habilitado (`screen.qrEnabled`), se muestra como una tarjeta flotante estilizada en la esquina inferior derecha con desenfoque de fondo (`backdrop-blur-md`), tamaño óptimo para escaneo con cámara (76x76px) y texto llamativo sin obstruir el contenido principal.
+  - Se eliminó el bloque selector superior de pantallas (`[Pantalla 1] [Pantalla 2] [Pantalla 3]`), convirtiendo la TV en una pantalla de transmisión limpia.
+  - Fijación estricta de pantalla individual: cada Smart TV física queda amarrada al `screenId` asignado y no conmuta de pantalla, comportándose de forma individual salvo cuando pertenezca a un grupo de pantallas fusionadas (`fusionGroupId`).
+- [2026-09-23] Retiro de Imágenes Precargadas y Presets en todo el Sistema (`src/components/MediaUpload.tsx`, `src/app/admin/[slug]/page.tsx`, `src/app/api/tenants/route.ts`):
+  - Se eliminó la constante `IMAGE_PRESETS` y los selectores rápidos de imágenes de demostración en `MediaUpload`.
+  - Se limpió el valor inicial de `imageUrl` al crear productos (ahora inicia vacío en `''`).
+  - Se removieron los fallbacks automáticos hacia Unsplash en `MediaUpload` (`onError` oculta el elemento sin forzar una imagen externa).
+  - El usuario tiene control total para subir sus propias fotos desde su dispositivo o ingresar URLs directas de sus productos.
+- [2026-09-23] Formulario de Auto-Registro de Prueba Gratuita en Landing (`src/components/RegisterTrialModal.tsx`, `src/app/page.tsx`, `src/app/api/tenants/route.ts`):
+  - Implementado modal de registro directo sin tarjeta de crédito para clientes potenciales desde la landing page (`/`). Los botones del navbar, hero, pricing y CTA final abren el modal interactivo.
+  - Generación de slug en tiempo real al escribir el nombre comercial, correo del propietario, WhatsApp/teléfono y PIN aleatorio editable de 6 dígitos.
+  - Creación de cuenta 100% desde cero sin datos ni productos demo (`withDemoData: false`), con 3 pantallas asignadas y pop-up desactivado para que el usuario construya su catálogo con el onboarding.
+  - Envío automático de correo de bienvenida con credenciales vía Resend y pantalla inmediata de éxito con accesos al panel (`/admin/[slug]`), TV (`/tv/[slug]`) y menú QR (`/m/[slug]`).
+- [2026-09-23] Suite de Mejoras UX/UI en Panel Admin (`src/app/admin/[slug]/page.tsx` y `src/components/admin/`):
+  - Reemplazo de `alert()` y `confirm()` nativos del navegador por el nuevo componente modal reutilizable [`ConfirmDialog.tsx`](file:///C:/Users/RECEPCION/Documents/EP/PantallaTV/src/components/admin/ConfirmDialog.tsx) con soporte para variantes de advertencia, peligro e información.
+  - Implementación de [`ToggleSwitch.tsx`](file:///C:/Users/RECEPCION/Documents/EP/PantallaTV/src/components/admin/ToggleSwitch.tsx) animado para controles booleanos (código QR en TV, marquesina/ticker, pop-up de bienvenida y turnos de todo el día).
+  - Integración de Drag-and-Drop táctil y con cursor mediante `@dnd-kit` con [`SortableItem.tsx`](file:///C:/Users/RECEPCION/Documents/EP/PantallaTV/src/components/admin/SortableItem.tsx) en productos, categorías y banners, eliminando las flechas estáticas ▲▼.
+  - Unificación de Horarios y Turnos (Dayparting) como acordeón colapsable dentro de la pestaña Productos & Catálogo, eliminando la pestaña redundante de la navegación.
+  - Filtros avanzados colapsables con chips de acceso rápido y badge contador de filtros activos.
+  - Modal de producto reorganizado a 2 columnas con previsualización fija de imagen (`MediaUpload`).
+  - Loading state con spinner `Loader2` en cambio de plantillas y orientación de pantalla para evitar doble clic.
+  - Reubicación de tarjeta promocional de TV adicional fuera del grid principal de pantallas activas.
+  - Miniatura de código QR y botón "Bloquear Panel" integrados en el pie del sidebar en desktop.
 - [2026-09-22] Corrección de Error SQL en Vinculación de Pantallas en `src/app/api/screens/activate/route.ts` y `src/lib/db/queries.ts`: Solucionado el error `"Syntax error at or near 'FROM'"` al emparejar una Smart TV. La constante local `SCREEN_COLS` incluía la cláusula `FROM screens` al final y se concatenaba directamente tras `RETURNING`, generando un query inválido (`UPDATE screens ... RETURNING ... FROM screens`). Se exportó `SCREEN_SELECT_COLS` centralizado desde `src/lib/db/queries.ts` con todas las columnas estándar de pantalla (incluyendo fusión y categoría asignada) y se corrigió la consulta `UPDATE screens ... RETURNING` y `SELECT ... JOIN tenants`.
 - [2026-09-22] Ocultación Automática y Persistente del Onboarding en `src/app/admin/[slug]/page.tsx`: Corregido el bloque de progreso de "Primeros pasos". Si el usuario ya completó las 3 tareas básicas (categoría creada, producto creado y pantalla emparejada), el bloque no se renderiza (`allDone === true` retorna `null`) y se persiste de forma permanente en `localStorage` (`onboarding-completed-${tenantId}`) para que no vuelva a aparecer en futuras sesiones. Igualmente, si el usuario descarta manualmente el bloque con la "X", se guarda en `localStorage` además de `sessionStorage`.
 - [2026-09-22] Corrección de Suspensión de Promesas No Cacheadas en Turbopack (Next.js 16.3.4):
@@ -99,6 +124,5 @@ Next.js 16 + React 19 + PostgreSQL en producción sobre VPS Hostinger con Coolif
 
 1. **Configurar variables de entorno en producción** — cargar `RESEND_API_KEY`, `RESEND_FROM_EMAIL` y `NEXT_PUBLIC_APP_URL` en `.env.production` y en el panel de Coolify para activar el envío de correos.
 2. **Ejecutar migraciones pendientes en producción** — correr `scripts/run_qr_events_migration.js` y `scripts/run_screens_fusion_migration.js` en el VPS.
-3. **Formulario de auto-registro en la landing** — añadir en `src/app/page.tsx` un modal/sección de registro directo de prueba gratuita de 14 días que cree el tenant automáticamente.
-4. **Personalización visual de marca en la TV** — permitir en `src/app/admin/[slug]/page.tsx` definir color de acento y logotipo para las plantillas de TV `super` y `banners`.
-5. **Verificación de emparejamiento de TV en tiempo real** — optimizar en `src/app/tv/[slug]/page.tsx` la pantalla de emparejamiento con reintento automático y detección visual instantánea.
+3. **Personalización visual de marca en la TV** — permitir en `src/app/admin/[slug]/page.tsx` definir color de acento y logotipo para las plantillas de TV `super` y `banners`.
+4. **Verificación de emparejamiento de TV en tiempo real** — optimizar en `src/app/tv/[slug]/page.tsx` la pantalla de emparejamiento con reintento automático y detección visual instantánea.

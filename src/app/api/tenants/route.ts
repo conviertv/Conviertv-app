@@ -89,37 +89,49 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 3. Crear una categoría inicial de bienvenida
-    const category = await createCategory({
-      tenantId: tenant.id,
-      name: 'Especialidades',
-      sortOrder: 1,
-      isActive: true,
-    });
+    const withDemoData = Boolean(body.withDemoData);
 
-    // 4. Crear un producto de muestra para que no esté vacía la pantalla
-    await createProduct({
-      tenantId: tenant.id,
-      categoryId: category.id,
-      name: 'Combo Especial de la Casa',
-      description: 'Platillo destacado con bebida incluida. ¡Pruébalo hoy!',
-      price: 149.00,
-      originalPrice: 189.00,
-      badge: 'POPULAR',
-      imageUrl: 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?w=600&auto=format&fit=crop&q=80',
-      isAvailable: true,
-      isFeatured: true,
-      isMonthlyPromo: false,
-      sortOrder: 1,
-    });
+    if (withDemoData) {
+      // 3. Crear una categoría inicial de bienvenida
+      const category = await createCategory({
+        tenantId: tenant.id,
+        name: 'Especialidades',
+        sortOrder: 1,
+        isActive: true,
+      });
 
-    // 5. Configuración inicial del popup móvil
-    await upsertMobilePromo(tenant.id, {
-      popupEnabled: true,
-      popupTitle: `¡Bienvenido a ${tenant.businessName}!`,
-      popupDescription: 'Escanea, ordena y disfruta nuestras promociones exclusivas.',
-      popupButtonText: 'Ver Carta',
-    });
+      // 4. Crear un producto de muestra para que no esté vacía la pantalla
+      await createProduct({
+        tenantId: tenant.id,
+        categoryId: category.id,
+        name: 'Combo Especial de la Casa',
+        description: 'Platillo destacado con bebida incluida. ¡Pruébalo hoy!',
+        price: 149.00,
+        originalPrice: 189.00,
+        badge: 'POPULAR',
+        imageUrl: '',
+        isAvailable: true,
+        isFeatured: true,
+        isMonthlyPromo: false,
+        sortOrder: 1,
+      });
+
+      // 5. Configuración inicial del popup móvil demo
+      await upsertMobilePromo(tenant.id, {
+        popupEnabled: true,
+        popupTitle: `¡Bienvenido a ${tenant.businessName}!`,
+        popupDescription: 'Escanea, ordena y disfruta nuestras promociones exclusivas.',
+        popupButtonText: 'Ver Carta',
+      });
+    } else {
+      // Configuración inicial limpia sin datos demo
+      await upsertMobilePromo(tenant.id, {
+        popupEnabled: false,
+        popupTitle: '',
+        popupDescription: '',
+        popupButtonText: 'Ver Catálogo',
+      });
+    }
 
     return NextResponse.json(tenant, { status: 201 });
   } catch (err: unknown) {

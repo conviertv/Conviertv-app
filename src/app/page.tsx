@@ -1,3 +1,6 @@
+'use client';
+
+import React, { useState } from 'react';
 import Link from 'next/link';
 import {
   Tv,
@@ -11,7 +14,9 @@ import {
   MessageCircle,
   Star,
   Monitor,
+  Sparkles,
 } from 'lucide-react';
+import { RegisterTrialModal } from '@/components/RegisterTrialModal';
 
 // ─── WhatsApp CTA ─────────────────────────────────────────────────────────────
 const WA_NUMBER = '5212281146267';
@@ -117,6 +122,8 @@ const SOLUTIONS = [
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function HomePage() {
+  const [isTrialOpen, setIsTrialOpen] = useState(false);
+
   return (
     <div className="min-h-screen bg-zinc-950 text-white font-sans selection:bg-amber-500 selection:text-zinc-950">
 
@@ -130,15 +137,14 @@ export default function HomePage() {
             <span className="text-base font-black tracking-tight">ConvierTV</span>
           </div>
 
-          <a
-            href={WA_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black transition shadow-lg shadow-amber-500/20 active:scale-95"
+          <button
+            type="button"
+            onClick={() => setIsTrialOpen(true)}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black transition shadow-lg shadow-amber-500/20 active:scale-95 cursor-pointer"
           >
-            <MessageCircle className="w-4 h-4" />
-            Quiero mi prueba gratis
-          </a>
+            <Sparkles className="w-4 h-4" />
+            Prueba gratis 14 días
+          </button>
         </div>
       </header>
 
@@ -161,23 +167,33 @@ export default function HomePage() {
           Todo desde tu celular, en tiempo real, sin técnicos.
         </p>
 
-        <div className="flex flex-col sm:flex-row gap-4 justify-center">
+        <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
+          <button
+            type="button"
+            onClick={() => setIsTrialOpen(true)}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-sm transition shadow-2xl shadow-amber-500/30 active:scale-95 cursor-pointer"
+          >
+            <Sparkles className="w-5 h-5" />
+            Comenzar prueba gratis (14 días)
+          </button>
+
           <a
             href={WA_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-2 px-8 py-4 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-sm transition shadow-2xl shadow-amber-500/30 active:scale-95"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-4 rounded-2xl bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-zinc-300 hover:text-white font-bold text-sm transition"
           >
-            <MessageCircle className="w-5 h-5" />
-            Quiero mi prueba gratis — WhatsApp
+            <MessageCircle className="w-5 h-5 text-emerald-400" />
+            Dudas por WhatsApp
           </a>
+
           <Link
             href="/tv/tacos-el-guero"
             target="_blank"
-            className="inline-flex items-center justify-center gap-2 px-8 py-4 rounded-2xl bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-white font-bold text-sm transition"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-4 rounded-2xl bg-zinc-900/60 border border-zinc-800 hover:border-zinc-600 text-zinc-400 hover:text-white font-bold text-sm transition"
           >
-            <Tv className="w-5 h-5 text-amber-400" />
-            Ver demo en vivo
+            <Tv className="w-4 h-4 text-amber-400" />
+            Ver demo
           </Link>
         </div>
       </section>
@@ -374,14 +390,14 @@ export default function HomePage() {
                   </li>
                 ))}
               </ul>
-              <a
-                href={WA_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-7 block text-center py-3 rounded-2xl bg-zinc-800 hover:bg-zinc-700 text-white font-black text-xs transition"
+              <button
+                type="button"
+                onClick={() => setIsTrialOpen(true)}
+                className="mt-7 w-full py-3.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 text-white font-black text-xs transition active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
               >
-                Empezar prueba gratis
-              </a>
+                <Sparkles className="w-4 h-4 text-amber-400" />
+                Comenzar prueba gratis
+              </button>
             </div>
 
             {/* Plan Anual */}
@@ -409,9 +425,9 @@ export default function HomePage() {
                 href={WA_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-7 block text-center py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-xs transition shadow-lg shadow-amber-500/20 active:scale-95"
+                className="mt-7 block text-center py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-xs transition shadow-lg shadow-amber-500/20 active:scale-95"
               >
-                Quiero el plan anual
+                Quiero el plan anual — WhatsApp
               </a>
             </div>
           </div>
@@ -424,20 +440,38 @@ export default function HomePage() {
           ¿Listo para que tus pantallas trabajen por ti?
         </h2>
         <p className="text-zinc-400 text-sm mb-10 max-w-xl mx-auto leading-relaxed">
-          Empieza hoy sin costo. En menos de 10 minutos tu primera pantalla
-          ya estará mostrando tu menú o tus promos en tiempo real.
+          Empieza hoy sin costo. En menos de 2 minutos tu negocio estará creado
+          y listo para mostrar tu menú o tus promos en tiempo real.
         </p>
-        <a
-          href={WA_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-3 px-10 py-4 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-base transition shadow-2xl shadow-amber-500/30 active:scale-95"
-        >
-          <MessageCircle className="w-5 h-5" />
-          Escríbenos por WhatsApp
-          <ArrowRight className="w-5 h-5" />
-        </a>
+
+        <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
+          <button
+            type="button"
+            onClick={() => setIsTrialOpen(true)}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-10 py-4 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-base transition shadow-2xl shadow-amber-500/30 active:scale-95 cursor-pointer"
+          >
+            <Sparkles className="w-5 h-5" />
+            Crear mi cuenta gratis ahora
+            <ArrowRight className="w-5 h-5" />
+          </button>
+
+          <a
+            href={WA_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-4 rounded-2xl bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-zinc-300 hover:text-white font-bold text-sm transition"
+          >
+            <MessageCircle className="w-5 h-5 text-emerald-400" />
+            Atención por WhatsApp
+          </a>
+        </div>
       </section>
+
+      {/* ── MODAL DE AUTO-REGISTRO ──────────────────────────────────────────── */}
+      <RegisterTrialModal
+        isOpen={isTrialOpen}
+        onClose={() => setIsTrialOpen(false)}
+      />
 
       {/* ── FOOTER ─────────────────────────────────────────────────────────── */}
       <footer className="border-t border-zinc-900 py-8 px-6 text-center text-xs text-zinc-600">

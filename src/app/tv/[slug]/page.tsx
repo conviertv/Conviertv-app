@@ -203,17 +203,28 @@ export default function TvPage() {
     );
   }
 
-  return <TvContent slug={slug} screenId={pairedScreenId} />;
+  return (
+    <TvContent
+      slug={slug}
+      screenId={pairedScreenId}
+      onResetPairing={() => setPairedScreenId(null)}
+    />
+  );
 }
 
 // ─── Contenido real de la TV ──────────────────────────────────────────────────
 
-function TvContent({ slug, screenId }: { slug: string; screenId: string }) {
-
-
+function TvContent({
+  slug,
+  screenId,
+  onResetPairing,
+}: {
+  slug: string;
+  screenId: string;
+  onResetPairing: () => void;
+}) {
   const [tenant, setTenant] = useState<Tenant | null>(null);
   const [screens, setScreens] = useState<Screen[]>([]);
-  const [selectedScreenId, setSelectedScreenId] = useState<string>(screenId);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [banners, setBanners] = useState<PromoBanner[]>([]);
@@ -257,13 +268,14 @@ function TvContent({ slug, screenId }: { slug: string; screenId: string }) {
       if (screensRes.ok) {
         const scList: Screen[] = await screensRes.json();
         setScreens(scList);
-        // Usar screenId específico si viene de URL/preview, o mantener el previo
-        setSelectedScreenId((prev) => {
-          if (screenId && screenId !== 'preview' && scList.some((s) => s.id === screenId)) {
-            return screenId;
+        // Si la pantalla asignada a esta TV fue desvinculada/eliminada en el panel admin:
+        if (screenId !== 'preview' && scList.length > 0 && !scList.some((s) => s.id === screenId)) {
+          if (typeof window !== 'undefined') {
+            localStorage.removeItem(`ptv_assigned_screen_${slug}`);
           }
-          return scList.some((s) => s.id === prev) ? prev : scList[0]?.id ?? prev;
-        });
+          onResetPairing();
+          return;
+        }
       }
 
       if (productsRes.ok) setProducts(await productsRes.json());
@@ -274,13 +286,7 @@ function TvContent({ slug, screenId }: { slug: string; screenId: string }) {
       console.error('Error cargando datos TV:', err);
       setErrorMessage(`No se pudo conectar con el servidor: ${msg}`);
     }
-  }, [slug]);
-
-  // Asignar pantalla específica a esta TV (UI state local)
-  const handleSelectScreen = (id: string) => {
-    setSelectedScreenId(id);
-    localStorage.setItem(`ptv_assigned_screen_${slug}`, id);
-  };
+  }, [slug, screenId, onResetPairing]);
 
   useEffect(() => {
     if (!slug) return;
@@ -294,8 +300,8 @@ function TvContent({ slug, screenId }: { slug: string; screenId: string }) {
     return () => clearInterval(pollInterval);
   }, [slug, loadData]);
 
-  // Pantalla activa seleccionada
-  const screen = screens.find((s) => s.id === selectedScreenId) || screens[0] || null;
+  // Pantalla activa: estrictamente la asignada a este televisor
+  const screen = screens.find((s) => s.id === screenId) || (screenId === 'preview' ? screens[0] : null);
 
 
   // Auto-ocultar barra de control en Smart TV tras 3.5 segundos de inactividad
@@ -551,25 +557,8 @@ function TvContent({ slug, screenId }: { slug: string; screenId: string }) {
           </div>
         </div>
 
-        {/* SELECTOR DE PANTALLAS RÁPIDO & RELOJ */}
+        {/* RELOJ & PANTALLA COMPLETA */}
         <div className="flex items-center gap-6">
-          {!isPreview && showControls && screens.length > 1 && (
-            <div className="flex items-center gap-1.5 bg-zinc-950/80 border border-zinc-800 p-1 rounded-2xl animate-fadeIn">
-              {screens.map((sc) => (
-                <button
-                  key={sc.id}
-                  onClick={() => handleSelectScreen(sc.id)}
-                  className={`px-3 py-1 text-xs font-bold rounded-xl transition ${
-                    sc.id === screen.id
-                      ? 'bg-amber-500 text-zinc-950 shadow'
-                      : 'text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  {sc.screenName.split('-')[0].trim()}
-                </button>
-              ))}
-            </div>
-          )}
 
           <div className="text-right">
             <span className="text-2xl font-black font-mono tracking-wider text-amber-400">
@@ -978,38 +967,34 @@ function TvContent({ slug, screenId }: { slug: string; screenId: string }) {
         )}
       </section>
 
-      {/* FOOTER: CINTILLO TICKER + CÓDIGO QR + CANDADO DE MARCA */}
-      <footer className="relative z-20 bg-zinc-900/95 border-t border-zinc-800">
-        {screen.tickerEnabled && (
-          <div className="bg-amber-500 text-zinc-950 font-extrabold text-sm py-1.5 px-4 overflow-hidden whitespace-nowrap shadow-inner flex items-center">
-            <span className="animate-marquee inline-block font-sans tracking-wide">
-              {screen.tickerText}
-            </span>
-          </div>
-        )}
+      {/* CINTILLO TICKER (Solo si está habilitado) */}
+      {screen.tickerEnabled && (
+        <footer className="relative z-20 bg-amber-500 text-zinc-950 font-extrabold text-sm py-1.5 px-4 overflow-hidden whitespace-nowrap shadow-inner flex items-center">
+          <span className="animate-marquee inline-block font-sans tracking-wide">
+            {screen.tickerText}
+          </span>
+        </footer>
+      )}
 
-        <div className="flex items-center justify-between px-8 py-3 bg-zinc-950">
-          <div className="flex items-center gap-3 text-xs text-zinc-400">
-            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-            <span>
-              Pantalla autorizada para: <strong className="text-zinc-200">{tenant.businessName}</strong> • Licencia #
-              <span className="font-mono text-amber-400">{tenant.licenseKey}</span>
-            </span>
+      {/* CÓDIGO QR FLOTANTE EN ESQUINA INFERIOR DERECHA (Sin barra completa) */}
+      {screen.qrEnabled && (
+        <div
+          className={`absolute ${
+            screen.tickerEnabled ? 'bottom-12' : 'bottom-6'
+          } right-6 z-30 bg-zinc-950/85 backdrop-blur-md border border-white/10 rounded-3xl p-3 shadow-2xl flex items-center gap-3 animate-in fade-in zoom-in-95 duration-200 pointer-events-auto`}
+        >
+          <div className="text-right pl-1">
+            <p className="text-[11px] font-black uppercase text-amber-400 tracking-wider flex items-center justify-end gap-1">
+              <Smartphone className="w-3.5 h-3.5" /> Menú en Celular
+            </p>
+            <p className="text-xs font-black text-white leading-tight mt-0.5">Escanea con tu cámara</p>
+            <p className="text-[9px] text-zinc-400">Promociones al instante</p>
           </div>
-
-          {screen.qrEnabled && (
-            <div className="flex items-center gap-3 bg-zinc-900 border border-zinc-800 rounded-2xl px-4 py-2 shadow-lg">
-              <div className="text-right">
-                <p className="text-xs font-black text-white leading-tight">Escanea el Menú</p>
-                <p className="text-[10px] text-amber-400 font-semibold">Promociones en tu celular</p>
-              </div>
-              <div className="p-1.5 bg-white rounded-xl shadow">
-                <QRCodeSVG value={qrUrl} size={50} level="M" />
-              </div>
-            </div>
-          )}
+          <div className="p-2 bg-white rounded-2xl shadow-lg shrink-0">
+            <QRCodeSVG value={qrUrl} size={76} level="M" />
+          </div>
         </div>
-      </footer>
+      )}
     </main>
   );
 }
