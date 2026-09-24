@@ -2276,11 +2276,11 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                             </div>
 
                             {/* Foto del producto */}
-                      <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden bg-[#14161f] flex-shrink-0 border border-white/[0.08] shadow-sm">
+                      <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden bg-[#14161f] flex-shrink-0 border border-white/[0.08] shadow-sm flex items-center justify-center p-1">
                         <img
                           src={product.imageUrl}
                           alt={product.name}
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-contain"
                         />
                       </div>
 

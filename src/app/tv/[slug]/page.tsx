@@ -657,11 +657,13 @@ function TvContent({
                       {/* Imagen del producto */}
                       <div className="relative flex-1 overflow-hidden bg-zinc-800 min-h-0">
                         {product.imageUrl ? (
-                          <img
-                            src={product.imageUrl}
-                            alt={product.name}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-                          />
+                          <div className="w-full h-full flex items-center justify-center p-2">
+                            <img
+                              src={product.imageUrl}
+                              alt={product.name}
+                              className="max-w-full max-h-full object-contain group-hover:scale-105 transition-transform duration-700"
+                            />
+                          </div>
                         ) : (
                           <div className={`w-full h-full ${palette.glow} flex items-center justify-center`}>
                             <Flame className="w-8 h-8 text-white/20" />
@@ -854,8 +856,8 @@ function TvContent({
             <div className="grid grid-cols-2 gap-4 flex-1">
               {currentProducts.slice(0, 4).map((product) => (
                 <div key={product.id} className="bg-zinc-900/90 rounded-3xl p-4 border border-zinc-800 flex flex-col justify-between shadow-lg">
-                  <div className="relative h-36 w-full rounded-2xl overflow-hidden mb-3 bg-zinc-800">
-                    <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover" />
+                  <div className="relative h-36 w-full rounded-2xl overflow-hidden mb-3 bg-zinc-800 flex items-center justify-center">
+                    <img src={product.imageUrl} alt={product.name} className="w-full h-full object-contain" />
                     {product.badge && (
                       <span className="absolute top-2 right-2 bg-amber-500 text-zinc-950 text-[10px] font-black uppercase px-2 py-0.5 rounded-full shadow">
                         {product.badge}
@@ -912,11 +914,11 @@ function TvContent({
                       key={product.id}
                       className="group relative flex flex-col justify-between bg-zinc-900/80 rounded-3xl p-4 border border-zinc-800/90 shadow-2xl overflow-hidden transition-all duration-500 transform hover:scale-[1.01]"
                     >
-                      <div className="relative w-full h-44 rounded-2xl overflow-hidden mb-3 bg-zinc-800">
+                      <div className="relative w-full h-44 rounded-2xl overflow-hidden mb-3 bg-zinc-800 flex items-center justify-center">
                         <img
                           src={product.imageUrl}
                           alt={product.name}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                          className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-700"
                         />
                         {product.badge && (
                           <span className="absolute top-3 right-3 bg-amber-500 text-zinc-950 text-[10px] font-black uppercase px-2.5 py-1 rounded-full shadow-lg">
@@ -1022,8 +1024,8 @@ function TvContent({
                   <div className="grid grid-cols-2 gap-3">
                     {currentProducts.slice(0, 4).map((product) => (
                       <div key={product.id} className="bg-zinc-900/90 rounded-2xl p-3 border border-zinc-800 flex flex-col justify-between">
-                        <div className="relative h-28 w-full rounded-xl overflow-hidden mb-2">
-                          <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover" />
+                        <div className="relative h-28 w-full rounded-xl overflow-hidden mb-2 bg-zinc-800 flex items-center justify-center">
+                          <img src={product.imageUrl} alt={product.name} className="w-full h-full object-contain" />
                           {product.badge && (
                             <span className="absolute top-2 right-2 bg-amber-500 text-zinc-950 text-[9px] font-black uppercase px-2 py-0.5 rounded-full shadow">
                               {product.badge}

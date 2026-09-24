@@ -368,8 +368,8 @@ export default function ClientMenuPage() {
               <X className="w-5 h-5" />
             </button>
 
-            <div className="w-full h-48 rounded-2xl overflow-hidden mb-4 bg-slate-100 dark:bg-zinc-800">
-              <img src={selectedProduct.imageUrl} alt={selectedProduct.name} className="w-full h-full object-cover" />
+            <div className="w-full h-48 rounded-2xl overflow-hidden mb-4 bg-slate-100 dark:bg-zinc-800 flex items-center justify-center p-2">
+              <img src={selectedProduct.imageUrl} alt={selectedProduct.name} className="max-w-full max-h-full object-contain" />
             </div>
 
             <div className="flex items-center gap-2">
