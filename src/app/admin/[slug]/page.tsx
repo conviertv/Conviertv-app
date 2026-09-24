@@ -2464,13 +2464,17 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                           Fusión Multipantalla Activa ({fusedScreens.length} TVs)
                         </h3>
                         <span className="text-[10px] uppercase font-black px-2 py-0.5 rounded-md bg-amber-500 text-zinc-950 shadow">
-                          {fusedScreens[0]?.fusionLayout === 'panoramic' ? 'Panorámico (Videowall)' : 'Sincronizado Complementario'}
+                          {fusedScreens[0]?.fusionLayout === 'panoramic' && 'Videowall Panorámico'}
+                          {fusedScreens[0]?.fusionLayout === 'complementary' && 'Complementario'}
+                          {fusedScreens[0]?.fusionLayout === 'category_split' && '⭐ Menú por Secciones'}
+                          {!fusedScreens[0]?.fusionLayout && 'Fusionado'}
                         </span>
                       </div>
                       <p className="text-[11px] text-zinc-400 mt-0.5 leading-snug">
-                        {fusedScreens[0]?.fusionLayout === 'panoramic'
-                          ? 'Un solo lienzo ultrawide continuo a lo largo de tus pantallas.'
-                          : 'Sincronización complementaria: Catálogo principal + Video/Streaming + Promos destacadas y QR.'}
+                        {fusedScreens[0]?.fusionLayout === 'panoramic' && 'Un solo lienzo ultrawide continuo a lo largo de tus pantallas.'}
+                        {fusedScreens[0]?.fusionLayout === 'complementary' && 'Catálogo principal + Video/Streaming + Promos destacadas y QR.'}
+                        {fusedScreens[0]?.fusionLayout === 'category_split' && 'Cada pantalla muestra una sección diferente del catálogo (Cookies · Promo · Café · Bebidas).'}
+                        {!fusedScreens[0]?.fusionLayout && 'Pantallas sincronizadas.'}
                       </p>
                     </div>
                   </div>
@@ -2493,18 +2497,27 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                 </div>
 
                 {/* Visualización de las pantallas conectadas */}
-                <div className={`grid gap-2 pt-1 ${fusedScreens.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
-                  {fusedScreens.map((fs) => (
+                <div className={`grid gap-2 pt-1 ${
+                  fusedScreens.length === 2 ? 'grid-cols-2' :
+                  fusedScreens.length === 4 ? 'grid-cols-4' :
+                  'grid-cols-3'
+                }`}>
+                  {fusedScreens.map((fs, idx) => (
                     <div
                       key={fs.id}
                       className="p-2.5 rounded-2xl bg-black/40 border border-amber-500/20 text-center space-y-0.5"
                     >
                       <span className="text-[9px] font-black uppercase tracking-wider text-amber-400 block truncate">
-                        {fs.fusionRole === 'duo_left' && 'Izquierda (Catálogo Principal)'}
-                        {fs.fusionRole === 'duo_right' && 'Derecha (Promos & QR)'}
-                        {fs.fusionRole === 'trio_left' && 'Canal 1 (Catálogo)'}
-                        {fs.fusionRole === 'trio_center' && 'Canal 2 (Video/Spot)'}
-                        {fs.fusionRole === 'trio_right' && 'Canal 3 (Ofertas & QR)'}
+                        {fs.fusionRole === 'duo_left' && (fusedScreens[0]?.fusionLayout === 'category_split' ? 'Sección 1' : 'Izquierda')}
+                        {fs.fusionRole === 'duo_right' && (fusedScreens[0]?.fusionLayout === 'category_split' ? 'Sección 2' : 'Derecha (QR)')}
+                        {fs.fusionRole === 'trio_left' && (fusedScreens[0]?.fusionLayout === 'category_split' ? 'Sección 1' : 'Canal 1 (Catálogo)')}
+                        {fs.fusionRole === 'trio_center' && (fusedScreens[0]?.fusionLayout === 'category_split' ? 'Sección 2' : 'Canal 2 (Video)')}
+                        {fs.fusionRole === 'trio_right' && (fusedScreens[0]?.fusionLayout === 'category_split' ? 'Sección 3' : 'Canal 3 (QR)')}
+                        {fs.fusionRole === 'quad_left' && `Sección 1`}
+                        {fs.fusionRole === 'quad_center_left' && `Sección 2`}
+                        {fs.fusionRole === 'quad_center_right' && `Sección 3`}
+                        {fs.fusionRole === 'quad_right' && `Sección 4`}
+                        {fs.fusionRole === 'independent' && `Pantalla ${idx + 1}`}
                       </span>
                       <p className="text-xs font-bold text-white truncate">{fs.screenName}</p>
                       <span className="text-[10px] font-mono text-zinc-400">{fs.pairingCode}</span>
@@ -2513,6 +2526,7 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                 </div>
               </div>
             )}
+
 
             {/* GRID DE 3 SLOTS EN FILA RESPONSIVA (3 pantallas base) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
@@ -4556,7 +4570,7 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
       {/* ============================================================== */}
       {fusionModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-[#181a24] border border-white/[0.1] rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in fade-in">
+          <div className="bg-[#181a24] border border-white/[0.1] rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 animate-in fade-in max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-amber-500/20 text-amber-400">
@@ -4564,7 +4578,7 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                 </div>
                 <div>
                   <h3 className="text-base font-black text-white">Fusionar Pantallas</h3>
-                  <p className="text-xs text-zinc-400">Une 2 o 3 pantallas en un sistema coordinado</p>
+                  <p className="text-xs text-zinc-400">Une 2–4 pantallas en un sistema coordinado</p>
                 </div>
               </div>
               <button
@@ -4576,15 +4590,18 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
               </button>
             </div>
 
-            <div className="space-y-4">
-              {/* Selección de pantallas */}
+            <div className="space-y-5">
+              {/* PASO 1: Selección de pantallas */}
               <div>
-                <label className="text-xs font-bold text-zinc-300 block mb-2">
+                <p className="text-xs font-bold text-zinc-300 block mb-2 flex items-center gap-1.5">
+                  <span className="w-5 h-5 rounded-full bg-amber-500 text-zinc-950 text-[10px] font-black flex items-center justify-center shrink-0">1</span>
                   Selecciona las pantallas a fusionar:
-                </label>
-                <div className="space-y-2">
+                  <span className="text-zinc-500 font-normal ml-1">(2–4 pantallas, de izquierda a derecha)</span>
+                </p>
+                <div className="space-y-1.5">
                   {screens.map((sc) => {
                     const isChecked = selectedScreensToFuse.includes(sc.id);
+                    const order = selectedScreensToFuse.indexOf(sc.id) + 1;
                     return (
                       <label
                         key={sc.id}
@@ -4595,13 +4612,27 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                         }`}
                       >
                         <div className="flex items-center gap-2.5">
+                          <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center text-[10px] font-black transition flex-shrink-0 ${
+                            isChecked ? 'bg-amber-500 border-amber-500 text-zinc-950' : 'border-zinc-600'
+                          }`}>
+                            {isChecked ? order : ''}
+                          </div>
+                          <div>
+                            <span className="text-xs font-bold">{sc.screenName}</span>
+                            <span className="text-[10px] text-zinc-500 ml-2 font-mono">{sc.pairingCode}</span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md ${sc.isPaired ? 'text-emerald-400 bg-emerald-500/10' : 'text-zinc-500 bg-zinc-800'}`}>
+                            {sc.isPaired ? '● Online' : '○ Offline'}
+                          </span>
                           <input
                             type="checkbox"
                             checked={isChecked}
                             onChange={(e) => {
                               if (e.target.checked) {
-                                if (selectedScreensToFuse.length >= 3) {
-                                  triggerFeedback('Máximo 3 pantallas por grupo de fusión', 'error');
+                                if (selectedScreensToFuse.length >= 4) {
+                                  triggerFeedback('Máximo 4 pantallas por grupo de fusión', 'error');
                                   return;
                                 }
                                 setSelectedScreensToFuse([...selectedScreensToFuse, sc.id]);
@@ -4611,58 +4642,152 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                             }}
                             className="w-4 h-4 accent-amber-500 rounded"
                           />
-                          <span className="text-xs font-bold">{sc.screenName}</span>
                         </div>
-                        <span className="text-[10px] font-mono text-zinc-500">{sc.pairingCode}</span>
                       </label>
                     );
                   })}
                 </div>
+                {/* Preview visual del muro de pantallas */}
+                {selectedScreensToFuse.length >= 2 && (
+                  <div className="mt-3 p-3 rounded-2xl bg-black/40 border border-white/[0.05]">
+                    <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider mb-2">Vista previa del muro:</p>
+                    <div className="flex items-center gap-1 justify-center">
+                      {selectedScreensToFuse.map((id, i) => {
+                        const sc = screens.find(s => s.id === id);
+                        return (
+                          <React.Fragment key={id}>
+                            <div className="flex flex-col items-center gap-1">
+                              <div className="relative w-12 h-8 rounded bg-amber-500/20 border-2 border-amber-500/50 flex items-center justify-center shadow-lg">
+                                <Tv className="w-4 h-4 text-amber-400" />
+                                <span className="absolute -top-2 -right-1.5 w-4 h-4 rounded-full bg-amber-500 text-zinc-950 text-[9px] font-black flex items-center justify-center shadow">{i+1}</span>
+                              </div>
+                              <span className="text-[9px] text-zinc-400 max-w-[3rem] truncate text-center font-medium">{sc?.screenName}</span>
+                            </div>
+                            {i < selectedScreensToFuse.length - 1 && (
+                              <div className="w-4 h-0.5 bg-amber-500/40 mb-4 flex-shrink-0" />
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {/* Selección de modo de fusión */}
+              {/* PASO 2: Modo de fusión con ilustraciones */}
               <div>
-                <label className="text-xs font-bold text-zinc-300 block mb-2">
-                  Modo de Contenido Fusionado:
-                </label>
-                <div className="space-y-2">
+                <p className="text-xs font-bold text-zinc-300 block mb-3 flex items-center gap-1.5">
+                  <span className="w-5 h-5 rounded-full bg-amber-500 text-zinc-950 text-[10px] font-black flex items-center justify-center shrink-0">2</span>
+                  Elige el modo de sincronización:
+                </p>
+                <div className="space-y-2.5">
+
+                  {/* MODO 1: Secciones por Categoría (como Starbucks / cafetería) */}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedFusionLayout('category_split')}
+                    className={`w-full p-3.5 rounded-2xl border text-left transition group ${
+                      selectedFusionLayout === 'category_split'
+                        ? 'bg-amber-500/15 border-amber-500 text-white ring-1 ring-amber-500/30'
+                        : 'bg-[#12141c] border-white/[0.06] text-zinc-400 hover:border-white/[0.18]'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      {/* Ilustración: Secciones de menú */}
+                      <div className="flex-shrink-0 flex gap-0.5 items-stretch h-10">
+                        {[
+                          { bg: 'bg-blue-500', lines: ['w-full', 'w-3/4', 'w-full', 'w-2/3', 'w-full'] },
+                          { bg: 'bg-rose-500', lines: ['w-full', 'w-2/3', 'w-full', 'w-3/4', 'w-1/2'] },
+                          { bg: 'bg-emerald-500', lines: ['w-full', 'w-full', 'w-2/3', 'w-full', 'w-3/4'] },
+                        ].map((col, ci) => (
+                          <div key={ci} className={`w-7 rounded-sm ${col.bg}/20 border ${col.bg}/40 flex flex-col gap-0.5 p-1 ${selectedFusionLayout === 'category_split' ? 'opacity-100' : 'opacity-40 group-hover:opacity-70'} transition`}>
+                            <div className={`h-1.5 rounded-full ${col.bg}/70 ${col.lines[0]}`} />
+                            {col.lines.slice(1).map((w, i) => <div key={i} className={`h-1 rounded-full ${col.bg}/35 ${w}`} />)}
+                          </div>
+                        ))}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className={`text-xs font-black flex items-center gap-1.5 ${selectedFusionLayout === 'category_split' ? 'text-amber-400' : 'text-zinc-300 group-hover:text-zinc-100'}`}>
+                          <LayoutGrid className="w-3.5 h-3.5 shrink-0" /> Menú por Secciones / Departamentos
+                          <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 font-black uppercase tracking-wide shrink-0">⭐ Recomendado</span>
+                        </p>
+                        <p className="text-[11px] text-zinc-400 mt-1 leading-relaxed">
+                          Cada TV muestra una categoría diferente: <strong className="text-zinc-300">Cookies · Promo del Día · Café · Bebidas</strong>. Funciona como el sistema de Starbucks y McDonald's.
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+
+                  {/* MODO 2: Complementario (Catálogo + Video + QR) */}
                   <button
                     type="button"
                     onClick={() => setSelectedFusionLayout('complementary')}
-                    className={`w-full p-3 rounded-2xl border text-left transition ${
+                    className={`w-full p-3.5 rounded-2xl border text-left transition group ${
                       selectedFusionLayout === 'complementary'
-                        ? 'bg-amber-500/15 border-amber-500 text-white'
-                        : 'bg-[#12141c] border-white/[0.06] text-zinc-400 hover:border-white/[0.12]'
+                        ? 'bg-amber-500/15 border-amber-500 text-white ring-1 ring-amber-500/30'
+                        : 'bg-[#12141c] border-white/[0.06] text-zinc-400 hover:border-white/[0.18]'
                     }`}
                   >
-                    <p className="text-xs font-black text-amber-400 flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5" /> Tríptico / Díptico Sincronizado (Recomendado)
-                    </p>
-                    <p className="text-[11px] text-zinc-400 mt-1 leading-relaxed">
-                      Pantalla Izquierda: Catálogo principal • Centro: Video publicitario / YouTube • Derecha: Ofertas destacadas y QR grande.
-                    </p>
+                    <div className="flex items-start gap-3">
+                      {/* Ilustración: Menú | Video | Promo & QR */}
+                      <div className={`flex-shrink-0 flex gap-0.5 items-stretch h-10 transition ${selectedFusionLayout === 'complementary' ? 'opacity-100' : 'opacity-40 group-hover:opacity-70'}`}>
+                        <div className="w-7 h-10 rounded-sm bg-zinc-600/40 border border-zinc-500/50 flex flex-col gap-0.5 p-1">
+                          <div className="h-1 rounded-full bg-zinc-300/50 w-full" />
+                          <div className="h-1 rounded-full bg-zinc-300/30 w-2/3" />
+                          <div className="h-1 rounded-full bg-zinc-300/30 w-3/4" />
+                          <div className="h-1 rounded-full bg-zinc-300/30 w-1/2" />
+                          <div className="h-1 rounded-full bg-zinc-300/30 w-full" />
+                        </div>
+                        <div className="w-9 h-10 rounded-sm bg-rose-500/20 border border-rose-500/40 flex items-center justify-center">
+                          <Play className="w-4 h-4 text-rose-400 fill-rose-400" />
+                        </div>
+                        <div className="w-7 h-10 rounded-sm bg-emerald-600/20 border border-emerald-500/40 flex flex-col gap-0.5 p-1 items-center justify-center">
+                          <QrCode className="w-4 h-4 text-emerald-400" />
+                          <div className="h-1 rounded-full bg-emerald-400/40 w-full" />
+                        </div>
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className={`text-xs font-black flex items-center gap-1.5 ${selectedFusionLayout === 'complementary' ? 'text-amber-400' : 'text-zinc-300 group-hover:text-zinc-100'}`}>
+                          <Sparkles className="w-3.5 h-3.5 shrink-0" /> Complementario: Catálogo + Video + QR
+                        </p>
+                        <p className="text-[11px] text-zinc-400 mt-1 leading-relaxed">
+                          Izquierda: Catálogo principal · Centro: Video o YouTube en bucle · Derecha: Ofertas destacadas + QR grande para escanear.
+                        </p>
+                      </div>
+                    </div>
                   </button>
 
+                  {/* MODO 3: Videowall Panorámico */}
                   <button
                     type="button"
                     onClick={() => setSelectedFusionLayout('panoramic')}
-                    className={`w-full p-3 rounded-2xl border text-left transition ${
+                    className={`w-full p-3.5 rounded-2xl border text-left transition group ${
                       selectedFusionLayout === 'panoramic'
-                        ? 'bg-amber-500/15 border-amber-500 text-white'
-                        : 'bg-[#12141c] border-white/[0.06] text-zinc-400 hover:border-white/[0.12]'
+                        ? 'bg-amber-500/15 border-amber-500 text-white ring-1 ring-amber-500/30'
+                        : 'bg-[#12141c] border-white/[0.06] text-zinc-400 hover:border-white/[0.18]'
                     }`}
                   >
-                    <p className="text-xs font-black text-amber-400 flex items-center gap-1.5">
-                      <Tv className="w-3.5 h-3.5" /> Videowall Panorámico Continuo (32:9 / 48:9)
-                    </p>
-                    <p className="text-[11px] text-zinc-400 mt-1 leading-relaxed">
-                      Un solo banner o video ultrawide que se expande a través de las 2 o 3 pantallas sincronizadas.
-                    </p>
+                    <div className="flex items-start gap-3">
+                      {/* Ilustración: Imagen continua dividida en 3 */}
+                      <div className={`flex-shrink-0 flex items-stretch h-10 transition ${selectedFusionLayout === 'panoramic' ? 'opacity-100' : 'opacity-40 group-hover:opacity-70'}`}>
+                        <div className="w-7 h-10 rounded-l-sm bg-gradient-to-r from-purple-700/50 to-purple-600/50 border border-purple-500/50 border-r-0" />
+                        <div className="w-7 h-10 bg-gradient-to-r from-purple-600/50 via-purple-500/70 to-purple-600/50 border-y border-purple-500/50" />
+                        <div className="w-7 h-10 rounded-r-sm bg-gradient-to-r from-purple-600/50 to-purple-700/50 border border-purple-500/50 border-l-0" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className={`text-xs font-black flex items-center gap-1.5 ${selectedFusionLayout === 'panoramic' ? 'text-amber-400' : 'text-zinc-300 group-hover:text-zinc-100'}`}>
+                          <Monitor className="w-3.5 h-3.5 shrink-0" /> Videowall Panorámico Continuo
+                        </p>
+                        <p className="text-[11px] text-zinc-400 mt-1 leading-relaxed">
+                          Un solo banner o video ultrawide que se expande a través de todas las pantallas. Máximo impacto visual en eventos, lobbies y tiendas flagship.
+                        </p>
+                      </div>
+                    </div>
                   </button>
                 </div>
               </div>
 
-              <div className="flex gap-2.5 pt-3">
+              <div className="flex gap-2.5 pt-1">
                 <button
                   type="button"
                   onClick={() => setFusionModalOpen(false)}
@@ -4674,15 +4799,17 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                   type="button"
                   onClick={handleApplyFusion}
                   disabled={selectedScreensToFuse.length < 2}
-                  className="flex-1 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-zinc-950 font-black text-xs shadow-lg shadow-amber-500/20 transition active:scale-95"
+                  className="flex-1 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-zinc-950 font-black text-xs shadow-lg shadow-amber-500/20 transition active:scale-95 flex items-center justify-center gap-1.5"
                 >
-                  Activar Fusión ({selectedScreensToFuse.length} TVs)
+                  <Layers className="w-3.5 h-3.5" />
+                  Activar Fusión ({selectedScreensToFuse.length} {selectedScreensToFuse.length === 1 ? 'TV' : 'TVs'})
                 </button>
               </div>
             </div>
           </div>
         </div>
       )}
+
 
       {/* ============================================================== */}
       {/* MODAL: SIMULADOR DE VIDEOWALL EN VIVO                          */}
@@ -4715,22 +4842,27 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
           </div>
 
           <div className="flex-1 flex items-center justify-center p-2 overflow-hidden">
-            <div className={`w-full max-w-6xl grid gap-3 h-[420px] ${fusedScreens.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+            <div className={`w-full max-w-6xl grid gap-2 h-[420px] ${
+              fusedScreens.length === 2 ? 'grid-cols-2' :
+              fusedScreens.length === 4 ? 'grid-cols-4' :
+              'grid-cols-3'
+            }`}>
               {fusedScreens.map((fs) => (
-                <div key={fs.id} className="h-full rounded-3xl overflow-hidden border-2 border-zinc-800 bg-zinc-950 shadow-2xl relative">
+                <div key={fs.id} className="h-full rounded-2xl overflow-hidden border-2 border-zinc-800 bg-zinc-950 shadow-2xl relative">
                   <div className="absolute top-2 left-2 z-20 px-2 py-1 rounded-lg bg-black/80 backdrop-blur-md text-[10px] font-black text-amber-400 border border-white/[0.1] shadow">
                     {fs.screenName}
                   </div>
                   <iframe
-                    src={`/tv/${slug}?preview=${fs.id}`}
+                    src={`/tv/${slug}?screenId=${fs.id}`}
                     title={fs.screenName}
-                    className="w-full h-full border-0 pointer-events-none scale-[0.6] origin-top-left"
-                    style={{ width: '166.66%', height: '166.66%' }}
+                    className="border-0 pointer-events-none origin-top-left"
+                    style={{ width: '166.66%', height: '166.66%', transform: 'scale(0.6)', transformOrigin: 'top left' }}
                   />
                 </div>
               ))}
             </div>
           </div>
+
         </div>
       )}
 

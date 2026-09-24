@@ -230,6 +230,9 @@ export async function fuseScreens(
       role = i === 0 ? 'duo_left' : 'duo_right';
     } else if (count === 3) {
       role = i === 0 ? 'trio_left' : i === 1 ? 'trio_center' : 'trio_right';
+    } else if (count === 4) {
+      const quadRoles = ['quad_left', 'quad_center_left', 'quad_center_right', 'quad_right'];
+      role = quadRoles[i] ?? 'independent';
     }
     await queryDb(
       `UPDATE screens 
@@ -240,6 +243,7 @@ export async function fuseScreens(
   }
   return getScreensByTenant(tenantId);
 }
+
 
 export async function dissolveFusion(
   tenantId: string,

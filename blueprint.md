@@ -1,5 +1,5 @@
 # Blueprint — PantallaTV
-<!-- Actualizado: 2026-09-21 14:57 -->
+<!-- Actualizado: 2026-09-24 12:32 -->
 
 ## 1. Qué quiero lograr
 
@@ -69,6 +69,15 @@ Next.js 16 + React 19 + PostgreSQL en producción sobre VPS Hostinger con Coolif
 - `estado_vps.txt` — Snapshot del estado del VPS (Hostinger + Coolify v4.3.18).
 
 ## 4. Cambios hechos
+
+- [2026-09-24] Sistema Completo de Videowall / Multipantalla (`src/lib/types.ts`, `src/lib/db/queries.ts`, `src/app/admin/[slug]/page.tsx`, `src/app/tv/[slug]/page.tsx`):
+  - Añadidos roles `quad_left`, `quad_center_left`, `quad_center_right`, `quad_right` en `FusionRole` para grupos de 4 pantallas.
+  - Ampliada función `fuseScreens` en queries.ts para asignar automáticamente roles a grupos de 2, 3 y 4 TVs.
+  - **Nuevo modo `category_split`** implementado en la TV: cada pantalla fusionada muestra una categoría diferente del catálogo con cabecera de color único (azul/rojo/verde/morado), grid de productos con imágenes y precios sobre fondo degradado, paginación automática y soporte de asignación manual de categoría vía `assignedCategoryId`. Inspirado en el sistema de pantallas de Starbucks y McDonald's.
+  - Modal de fusión completamente rediseñado: ilustraciones SVG inline para visualizar cada modo, numeración de orden de selección de pantallas (de izquierda a derecha), indicadores de estado online/offline, preview visual del muro de pantallas antes de fusionar, y soporte de 2–4 pantallas (límite actualizado de 3 a 4).
+  - Tarjeta de fusión activa en admin actualizada: muestra el modo correcto para los 3 tipos (`category_split`, `complementary`, `panoramic`), roles de sección numerados (Sección 1–4), y grid dinámico de 2/3/4 columnas.
+  - Simulador de videowall actualizado: grid de 4 columnas para grupos de 4 pantallas, iframe con `screenId` correcto para previsualización real de contenido.
+  - Badge del header de TV actualizado con etiquetas para los 4 nuevos roles quad.
 
 - [2026-09-23] Optimización Visual de Smart TV & QR Flotante (`src/app/tv/[slug]/page.tsx`):
   - Se eliminó la barra completa inferior que mostraba el texto de licencia (`Pantalla autorizada para... Licencia #LCN-...`), limpiando la pantalla de datos innecesarios para el comensal/cliente.

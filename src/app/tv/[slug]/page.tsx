@@ -543,7 +543,11 @@ function TvContent({
                   {fusionRole === 'duo_right' && 'Díptico • Derecha'}
                   {fusionRole === 'trio_left' && 'Tríptico • Canal 1'}
                   {fusionRole === 'trio_center' && 'Tríptico • Canal 2 (Centro)'}
-                  {fusionRole === 'trio_right' && 'Tríptico • Canal 3 (Derecha)'}
+                  {fusionRole === 'trio_right' && 'Tríptico • Canal 3'}
+                  {fusionRole === 'quad_left' && 'Cuádruple • Canal 1'}
+                  {fusionRole === 'quad_center_left' && 'Cuádruple • Canal 2'}
+                  {fusionRole === 'quad_center_right' && 'Cuádruple • Canal 3'}
+                  {fusionRole === 'quad_right' && 'Cuádruple • Canal 4'}
                 </span>
               ) : (
                 <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30 font-semibold uppercase">
@@ -585,6 +589,126 @@ function TvContent({
 
       {/* ÁREA CENTRAL SEGÚN LA PLANTILLA O MODO FUSIÓN ACTIVO */}
       <section className="relative z-10 flex-1 flex flex-col overflow-hidden">
+
+        {/* CASO 0: FUSIÓN CATEGORY SPLIT — Cada pantalla muestra su propia categoría (tipo Starbucks) */}
+        {isFused && fusionLayout === 'category_split' && (() => {
+          // Determinar el índice de categoría asignado a este rol
+          const roleOrder: Record<string, number> = {
+            duo_left: 0, duo_right: 1,
+            trio_left: 0, trio_center: 1, trio_right: 2,
+            quad_left: 0, quad_center_left: 1, quad_center_right: 2, quad_right: 3,
+          };
+          const catIndex = roleOrder[fusionRole] ?? 0;
+          // Usar categoría asignada manualmente o calculada por posición
+          const targetCatId = screen.assignedCategoryId && screen.assignedCategoryId !== '__featured__'
+            ? screen.assignedCategoryId
+            : categories[catIndex]?.id;
+          const thisCategory = categories.find(c => c.id === targetCatId) ?? categories[catIndex];
+          const catProducts = thisCategory
+            ? availableProducts.filter(p => p.categoryId === thisCategory.id)
+            : availableProducts.slice(catIndex * 8, (catIndex + 1) * 8);
+          const displayProducts = catProducts.length > 0 ? catProducts : availableProducts;
+
+          // Paleta de colores por posición de pantalla
+          const colorPalettes = [
+            { accent: 'from-blue-600 to-blue-700', border: 'border-blue-500/30', badge: 'bg-blue-500 text-white', glow: 'bg-blue-500/10' },
+            { accent: 'from-rose-600 to-rose-700', border: 'border-rose-500/30', badge: 'bg-rose-500 text-white', glow: 'bg-rose-500/10' },
+            { accent: 'from-emerald-600 to-emerald-700', border: 'border-emerald-500/30', badge: 'bg-emerald-500 text-white', glow: 'bg-emerald-500/10' },
+            { accent: 'from-purple-600 to-purple-700', border: 'border-purple-500/30', badge: 'bg-purple-500 text-white', glow: 'bg-purple-500/10' },
+          ];
+          const palette = colorPalettes[catIndex] ?? colorPalettes[0];
+          const itemsToShow = isPortrait ? 4 : 8;
+          const visibleProducts = displayProducts.slice(pageIndex * itemsToShow, (pageIndex + 1) * itemsToShow);
+
+          return (
+            <div className="flex-1 flex flex-col h-full overflow-hidden">
+              {/* Cabecera de categoría con color de acento */}
+              <div className={`flex-shrink-0 bg-gradient-to-r ${palette.accent} px-6 py-3 flex items-center justify-between shadow-xl`}>
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center">
+                    <Sparkles className="w-4 h-4 text-white" />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-black text-white tracking-tight leading-none uppercase">
+                      {thisCategory?.name ?? screen.screenName}
+                    </h2>
+                    <p className="text-xs text-white/70 font-medium mt-0.5">
+                      {displayProducts.length} artículos disponibles
+                    </p>
+                  </div>
+                </div>
+                {totalPages > 1 && (
+                  <div className="flex items-center gap-1">
+                    {Array.from({ length: totalPages }).map((_, i) => (
+                      <div key={i} className={`rounded-full transition-all duration-500 ${i === pageIndex ? 'w-6 h-2 bg-white' : 'w-2 h-2 bg-white/40'}`} />
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Grid de productos */}
+              <div className="flex-1 overflow-hidden p-4">
+                <div className={`grid gap-3 h-full ${isPortrait ? 'grid-cols-2 grid-rows-2' : 'grid-cols-4 grid-rows-2'}`}>
+                  {visibleProducts.map((product) => (
+                    <div
+                      key={product.id}
+                      className={`group relative bg-zinc-900 rounded-2xl overflow-hidden border ${palette.border} shadow-lg flex flex-col`}
+                    >
+                      {/* Imagen del producto */}
+                      <div className="relative flex-1 overflow-hidden bg-zinc-800 min-h-0">
+                        {product.imageUrl ? (
+                          <img
+                            src={product.imageUrl}
+                            alt={product.name}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                          />
+                        ) : (
+                          <div className={`w-full h-full ${palette.glow} flex items-center justify-center`}>
+                            <Flame className="w-8 h-8 text-white/20" />
+                          </div>
+                        )}
+                        {/* Overlay gradiente inferior */}
+                        <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/80 to-transparent" />
+                        {/* Badge */}
+                        {product.badge && (
+                          <span className={`absolute top-2 right-2 ${palette.badge} text-[10px] font-black uppercase px-2 py-0.5 rounded-full shadow-lg`}>
+                            {product.badge}
+                          </span>
+                        )}
+                        {product.isMonthlyPromo && !product.badge && (
+                          <span className="absolute top-2 left-2 bg-amber-500 text-zinc-950 text-[10px] font-black uppercase px-2 py-0.5 rounded-full shadow-lg flex items-center gap-1">
+                            <Sparkles className="w-2.5 h-2.5" /> Promo
+                          </span>
+                        )}
+                        {/* Nombre y precio sobre la imagen */}
+                        <div className="absolute inset-x-0 bottom-0 p-2.5">
+                          <h3 className="text-sm font-black text-white line-clamp-1 leading-tight drop-shadow-lg">
+                            {product.name}
+                          </h3>
+                          <div className="flex items-baseline justify-between mt-0.5">
+                            <span className="text-lg font-black text-amber-400 font-mono drop-shadow-lg">
+                              ${Number(product.price).toFixed(2)}
+                            </span>
+                            {product.originalPrice && (
+                              <span className="text-xs text-zinc-400 line-through font-mono">
+                                ${Number(product.originalPrice).toFixed(2)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  {/* Relleno si hay menos productos que slots */}
+                  {Array.from({ length: Math.max(0, itemsToShow - visibleProducts.length) }).map((_, i) => (
+                    <div key={`empty-${i}`} className="bg-zinc-900/30 rounded-2xl border border-white/[0.03]" />
+                  ))}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
         {/* CASO A: FUSIÓN PANORÁMICA (Videowall 32:9 / 48:9 continuo) */}
         {isFused && fusionLayout === 'panoramic' && (
           <div className="relative flex-1 w-full h-full overflow-hidden bg-black">

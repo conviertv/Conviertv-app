@@ -10,8 +10,18 @@ export type FusionRole =
   | 'duo_right'
   | 'trio_left'
   | 'trio_center'
-  | 'trio_right';
+  | 'trio_right'
+  | 'quad_left'
+  | 'quad_center_left'
+  | 'quad_center_right'
+  | 'quad_right';
 
+/**
+ * FusionLayout define cómo se organiza el contenido entre pantallas:
+ * - 'panoramic'       → Un solo lienzo ultrawide dividido entre pantallas (videowall continuo)
+ * - 'complementary'  → Catálogo principal | Video/spot central | Promos & QR
+ * - 'category_split' → Cada pantalla muestra productos de una categoría diferente (Menú de secciones)
+ */
 export type FusionLayout = 'panoramic' | 'complementary' | 'category_split';
 
 export interface Tenant {
