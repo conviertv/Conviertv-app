@@ -1750,14 +1750,6 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                     <Layers className="w-4 h-4" /> Fusionar Pantallas
                   </button>
                 )}
-                <Link
-                  href={`/tv/${currentTenant.slug}`}
-                  target="_blank"
-                  className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black shadow-lg shadow-amber-500/20 transition flex items-center gap-1.5 active:scale-95"
-                >
-                  <Tv className="w-4 h-4" /> Abrir Pantalla TV
-                  <ExternalLink className="w-3 h-3" />
-                </Link>
               </div>
             )}
 
@@ -2451,14 +2443,6 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                     <Layers className="w-4 h-4" /> Fusionar
                   </button>
                 )}
-                <Link
-                  href={`/tv/${currentTenant.slug}${currentScreen ? `?screenId=${currentScreen.id}` : ''}`}
-                  target="_blank"
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-white/[0.08] hover:bg-white/[0.14] text-white text-xs font-bold border border-white/[0.08] transition active:scale-95"
-                >
-                  <Tv className="w-3.5 h-3.5 text-amber-400" /> Abrir TV
-                  <ExternalLink className="w-3 h-3 text-zinc-400" />
-                </Link>
               </div>
             </div>
 
