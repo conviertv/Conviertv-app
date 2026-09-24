@@ -70,6 +70,12 @@ Next.js 16 + React 19 + PostgreSQL en producción sobre VPS Hostinger con Coolif
 
 ## 4. Cambios hechos
 
+- [2026-09-24] Sistema de Diseño Unificado, Subagente Especializado en UX y Asistente Guiado de TV (`DESIGN_SYSTEM.md`, `src/components/admin/TvSetupWizard.tsx`, `src/app/admin/[slug]/page.tsx`):
+  - **Subagente `ux_design_system_agent` registrado**: Agente especializado para auditar interfaces, erradicar sobrecarga de texto/ruido cognitivo, garantizar consistencia dual estricta (Claro y Oscuro sin parches negros) y diseñar flujos interactivos paso a paso.
+  - **Publicación de `DESIGN_SYSTEM.md`**: Manual oficial de principios de producto, tokens semánticos de color dual, reglas de contraste WCAG AA, componentes unificados y eliminación de degradados oscuros hardcodeados.
+  - **Nuevo Asistente Paso a Paso (`TvSetupWizard`)**: Flujo interactivo guiado en 3 pasos para configurar y transmitir en cualquier Smart TV sin fricción (Paso 1: Código de vinculación y guía rápida -> Paso 2: Elección visual de plantilla entre Menú, Banners, Cadena o PIP -> Paso 3: Activación de QR flotante y cintillo Ticker).
+  - **Corrección visual de modo Claro/Oscuro en pantallas**: Se sustituyeron los fondos oscuros fijos (`bg-[#181a24]`, `bg-black/40`, `border-white/[0.08]`) por tokens duales semánticos (`bg-white dark:bg-zinc-900`, `border-slate-200 dark:border-zinc-800`), logrando una visualización nítida y limpia en ambos temas.
+
 - [2026-09-24] Modelo de Negocio Unificado y Venta de Paquetes de Banners (`src/app/superadmin/page.tsx`, `src/app/admin/[slug]/page.tsx`, `src/lib/license.ts`):
   - **Eliminación del concepto "modo premium"**: Al pagar la suscripción anual ($1,500 MXN) se desbloquea el 100% de la plataforma (Videowalls, Plantilla Cadena con video en bucle, Reproductor PIP, Menú QR, Ticker y Dayparting). Se removieron los candados y alertas de "Módulo Franquicia".
   - **Reglas oficiales de contenido**: 1 video permitido (máx. 1 minuto en bucle o YouTube) e imágenes de platillos ilimitadas vía Cloudinary CDN.

@@ -68,6 +68,7 @@ import { checkTenantLicense, getRenewalWhatsAppUrl, getBannerPackageWhatsAppUrl 
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { ToggleSwitch } from '@/components/admin/ToggleSwitch';
 import { SortableItem } from '@/components/admin/SortableItem';
+import { TvSetupWizard } from '@/components/admin/TvSetupWizard';
 import {
   DndContext,
   closestCenter,
@@ -666,6 +667,7 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
   const [fusionSimulatorOpen, setFusionSimulatorOpen] = useState(false);
   const [selectedScreensToFuse, setSelectedScreensToFuse] = useState<string[]>([]);
   const [selectedFusionLayout, setSelectedFusionLayout] = useState<FusionLayout>('complementary');
+  const [tvWizardOpen, setTvWizardOpen] = useState(false);
 
   const triggerFeedback = (msg: string, type: 'success' | 'error' = 'success') => {
     setFeedbackMsg({ text: msg, type });
@@ -1732,6 +1734,13 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
 
             {activeTab === 'screens' && (
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTvWizardOpen(true)}
+                  className="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-black transition flex items-center gap-1.5 active:scale-95"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-amber-500" /> Configurar TV (Paso a Paso)
+                </button>
                 {screens.length >= 2 && !activeFusionGroup && (
                   <button
                     type="button"
@@ -2425,14 +2434,21 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                   Administra pantallas individuales, tótems verticales y videowalls sincronizados.
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setTvWizardOpen(true)}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-black transition active:scale-95"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-amber-500" /> Configurar TV
+                </button>
                 {screens.length >= 2 && !activeFusionGroup && (
                   <button
                     type="button"
                     onClick={handleOpenFusionModal}
                     className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-zinc-950 text-xs font-black shadow-lg shadow-amber-500/20 transition active:scale-95"
                   >
-                    <Layers className="w-4 h-4" /> Fusionar Pantallas
+                    <Layers className="w-4 h-4" /> Fusionar
                   </button>
                 )}
                 <Link
@@ -2538,62 +2554,62 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                       onClick={() => setSelectedScreenId(sc.id)}
                       className={`p-4 rounded-3xl text-left border transition relative flex flex-col justify-between ${
                         isSelected
-                          ? 'bg-amber-500/10 border-amber-500/50 shadow-lg shadow-amber-500/10 ring-1 ring-amber-500/30'
-                          : 'bg-[#181a24] border-white/[0.08] hover:border-white/[0.20]'
+                          ? 'bg-amber-500/10 dark:bg-amber-500/15 border-amber-500 shadow-md ring-2 ring-amber-500/30'
+                          : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 hover:border-amber-400/50 shadow-sm'
                       }`}
                     >
                       <div>
                         {/* Cabecera de la tarjeta con status */}
                         <div className="flex items-center justify-between gap-1 mb-2.5">
                           <div className="flex items-center gap-1.5">
-                            <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${isSelected ? 'bg-amber-500/25 text-amber-400' : 'bg-white/[0.08] text-zinc-400'}`}>
+                            <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${isSelected ? 'bg-amber-500/25 text-amber-600 dark:text-amber-400' : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400'}`}>
                               <Tv className="w-3.5 h-3.5" />
                             </div>
-                            <span className={`text-[11px] font-black uppercase tracking-wider ${isSelected ? 'text-amber-400' : 'text-zinc-300'}`}>
+                            <span className={`text-[11px] font-black uppercase tracking-wider ${isSelected ? 'text-amber-600 dark:text-amber-400' : 'text-slate-700 dark:text-zinc-300'}`}>
                               TV {slotIndex + 1}
                             </span>
                           </div>
 
                           <div className="flex items-center gap-1">
-                            <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-white/[0.06] text-zinc-400 border border-white/[0.06]">
+                            <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-700">
                               {sc.orientation === 'portrait' ? '9:16' : '16:9'}
                             </span>
                             {isSelected && (
-                              <span className="text-[9px] font-black text-amber-950 bg-amber-400 px-1.5 py-0.5 rounded-md shadow-sm">
+                              <span className="text-[9px] font-black text-zinc-950 bg-amber-400 px-1.5 py-0.5 rounded-md shadow-sm">
                                 ACTIVA
                               </span>
                             )}
                           </div>
                         </div>
 
-                        <p className={`text-xs font-black truncate ${isSelected ? 'text-white' : 'text-zinc-200'}`}>
+                        <p className={`text-xs font-black truncate ${isSelected ? 'text-slate-900 dark:text-white' : 'text-slate-800 dark:text-zinc-200'}`}>
                           {sc.screenName}
                         </p>
 
                         {/* Código de emparejamiento */}
-                        <div className="flex items-center justify-between mt-2 pt-2 border-t border-white/[0.06]">
-                          <span className="text-[10px] text-zinc-300 font-mono font-bold bg-black/40 px-2 py-0.5 rounded-lg border border-white/[0.08]">
+                        <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 dark:border-zinc-800/80">
+                          <span className="text-[10px] text-slate-700 dark:text-zinc-300 font-mono font-bold bg-slate-100 dark:bg-zinc-950 px-2 py-0.5 rounded-lg border border-slate-200 dark:border-zinc-800">
                             {sc.pairingCode}
                           </span>
 
                           <span className={`text-[9px] font-bold px-2 py-0.5 rounded-lg flex items-center gap-1 ${
                             sc.isPaired
-                              ? 'text-emerald-400 bg-emerald-500/10 border border-emerald-500/20'
-                              : 'text-amber-400 bg-amber-500/10 border border-amber-500/20'
+                              ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20'
+                              : 'text-amber-700 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20'
                           }`}>
-                            <span className={`w-1.5 h-1.5 rounded-full ${sc.isPaired ? 'bg-emerald-400 animate-ping' : 'bg-amber-400'}`} />
+                            <span className={`w-1.5 h-1.5 rounded-full ${sc.isPaired ? 'bg-emerald-500 animate-ping' : 'bg-amber-500'}`} />
                             {sc.isPaired ? 'En línea' : 'Esperando'}
                           </span>
                         </div>
                       </div>
 
                       {/* Modo y Catálogo */}
-                      <div className="flex items-center justify-between mt-3 pt-2 border-t border-white/[0.04] text-[10px] text-zinc-400">
+                      <div className="flex items-center justify-between mt-3 pt-2 border-t border-slate-100 dark:border-zinc-800/60 text-[10px] text-slate-500 dark:text-zinc-400">
                         <span className="font-semibold capitalize flex items-center gap-1">
-                          {sc.displayMode === 'super' && <LayoutGrid className="w-3 h-3 text-amber-400" />}
-                          {sc.displayMode === 'banners' && <ImageIcon className="w-3 h-3 text-amber-400" />}
-                          {sc.displayMode === 'cadena' && <Film className="w-3 h-3 text-amber-400" />}
-                          {sc.displayMode === 'reproductor' && <Play className="w-3 h-3 text-amber-400" />}
+                          {sc.displayMode === 'super' && <LayoutGrid className="w-3 h-3 text-amber-500" />}
+                          {sc.displayMode === 'banners' && <ImageIcon className="w-3 h-3 text-amber-500" />}
+                          {sc.displayMode === 'cadena' && <Film className="w-3 h-3 text-amber-500" />}
+                          {sc.displayMode === 'reproductor' && <Play className="w-3 h-3 text-amber-500" />}
                           {sc.displayMode}
                         </span>
 
@@ -2709,40 +2725,40 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
 
             {/* DETALLES Y CONFIGURACIÓN DE LA PANTALLA SELECCIONADA */}
             {currentScreen ? (
-              <div className="p-5 sm:p-6 rounded-3xl bg-[#181a24] border border-white/[0.08] shadow-sm space-y-6">
+              <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm space-y-6">
                 {/* BARRA SUPERIOR DE LA PANTALLA CON ACCIONES */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-zinc-800/80 pb-4">
                   <div className="flex-1 min-w-0 mr-3">
                     <InlineRename
                       value={currentScreen.screenName}
                       onSave={(name) => handleRenameScreen(currentScreen.id, name)}
                     />
                     <div className="flex items-center gap-2 mt-1 flex-wrap">
-                      <span className="text-xs text-zinc-400">
-                        Modo actual: <strong className="text-amber-400 font-bold uppercase">{currentScreen.displayMode}</strong>
+                      <span className="text-xs text-slate-500 dark:text-zinc-400">
+                        Modo actual: <strong className="text-amber-600 dark:text-amber-400 font-bold uppercase">{currentScreen.displayMode}</strong>
                       </span>
-                      <span className="text-zinc-600">•</span>
-                      <span className="text-xs text-zinc-400 font-mono">
+                      <span className="text-slate-300 dark:text-zinc-600">•</span>
+                      <span className="text-xs text-slate-500 dark:text-zinc-400 font-mono">
                         {currentScreen.orientation === 'portrait' ? 'Vertical (9:16)' : 'Horizontal (16:9)'}
                       </span>
-                      <span className="text-zinc-600">•</span>
+                      <span className="text-slate-300 dark:text-zinc-600">•</span>
                       {currentScreen.assignedCategoryId === '__featured__' ? (
-                        <span className="text-[10px] font-bold text-blue-300 bg-blue-500/20 border border-blue-500/30 px-2 py-0.5 rounded-full flex items-center gap-1">
+                        <span className="text-[10px] font-bold text-blue-600 dark:text-blue-300 bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 rounded-full flex items-center gap-1">
                           <Tv className="w-2.5 h-2.5" /> Promos TV ({products.filter((p) => p.isFeatured).length})
                         </span>
                       ) : !currentScreen.assignedCategoryId ? (
-                        <span className="text-[10px] font-bold text-amber-300 bg-amber-500/20 border border-amber-500/30 px-2 py-0.5 rounded-full flex items-center gap-1">
+                        <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full flex items-center gap-1">
                           <Package className="w-2.5 h-2.5" /> Todo el Catálogo
                         </span>
                       ) : (
-                        <span className="text-[10px] font-bold text-purple-300 bg-purple-500/20 border border-purple-500/30 px-2 py-0.5 rounded-full flex items-center gap-1">
+                        <span className="text-[10px] font-bold text-purple-700 dark:text-purple-300 bg-purple-500/10 border border-purple-500/20 px-2 py-0.5 rounded-full flex items-center gap-1">
                           <Tag className="w-2.5 h-2.5" /> {categories.find((c) => c.id === currentScreen.assignedCategoryId)?.name || 'Depto'}
                         </span>
                       )}
                     </div>
                     {currentScreen.fusionGroupId && (
-                      <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[11px] font-bold">
-                        <Layers className="w-3 h-3 text-amber-400" />
+                      <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-bold">
+                        <Layers className="w-3 h-3 text-amber-500" />
                         Rol en Fusión: {
                           currentScreen.fusionRole === 'duo_left' ? 'Pantalla Izquierda (Catálogo Principal)' :
                           currentScreen.fusionRole === 'duo_right' ? 'Pantalla Derecha (Promociones & QR)' :
@@ -2756,19 +2772,19 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
 
                   <div className="flex items-center gap-2">
                     {currentScreen.isPaired ? (
-                      <div className="flex items-center gap-1.5 text-xs text-emerald-400 font-bold bg-emerald-500/10 px-3 py-1.5 rounded-2xl border border-emerald-500/20">
-                        <div className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" /> Vinculada
+                      <div className="flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400 font-bold bg-emerald-500/10 px-3 py-1.5 rounded-2xl border border-emerald-500/20">
+                        <div className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" /> Vinculada
                       </div>
                     ) : (
-                      <div className="flex items-center gap-1.5 text-xs text-amber-400 font-bold bg-amber-500/10 px-3 py-1.5 rounded-2xl border border-amber-500/20">
-                        <div className="w-2 h-2 rounded-full bg-amber-400" /> Esperando TV
+                      <div className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400 font-bold bg-amber-500/10 px-3 py-1.5 rounded-2xl border border-amber-500/20">
+                        <div className="w-2 h-2 rounded-full bg-amber-500" /> Esperando TV
                       </div>
                     )}
 
                     <Link
                       href={`/tv/${currentTenant.slug}?screenId=${currentScreen.id}`}
                       target="_blank"
-                      className="p-2.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 hover:text-white border border-white/[0.06] transition"
+                      className="p-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-950 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] dark:text-zinc-300 dark:hover:text-white border border-slate-200 dark:border-white/[0.06] transition"
                       title="Abrir esta TV en el navegador"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
@@ -2778,7 +2794,7 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                       <button
                         type="button"
                         onClick={() => setScreenToDelete(currentScreen)}
-                        className="p-2.5 rounded-2xl bg-white/[0.06] hover:bg-rose-500/20 text-zinc-500 hover:text-rose-400 border border-white/[0.06] hover:border-rose-500/30 transition active:scale-95"
+                        className="p-2.5 rounded-2xl bg-slate-100 hover:bg-rose-500/15 text-slate-400 hover:text-rose-600 dark:bg-white/[0.06] dark:hover:bg-rose-500/20 dark:text-zinc-500 dark:hover:text-rose-400 border border-slate-200 dark:border-white/[0.06] transition active:scale-95"
                         title="Eliminar pantalla"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -2788,30 +2804,30 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                 </div>
 
                 {/* BANNER DE EMPAREJAMIENTO CON GUÍA RÁPIDA */}
-                <div className="p-4 sm:p-5 rounded-2xl bg-black/40 border border-amber-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-zinc-950/70 border border-slate-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
-                      <Tv className="w-3.5 h-3.5 text-amber-400" /> Código de Emparejamiento Smart TV
+                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-zinc-400 flex items-center gap-1.5">
+                      <Tv className="w-3.5 h-3.5 text-amber-500" /> Código de Emparejamiento Smart TV
                     </span>
                     <div className="flex items-center gap-2.5">
-                      <span className="text-3xl font-black text-amber-400 font-mono tracking-wider">
+                      <span className="text-3xl font-black text-amber-600 dark:text-amber-400 font-mono tracking-wider">
                         {currentScreen.pairingCode}
                       </span>
                       <button
                         type="button"
                         onClick={() => handleCopyCode(currentScreen.pairingCode)}
-                        className="p-2 rounded-xl bg-white/[0.08] hover:bg-amber-500/20 text-zinc-300 hover:text-amber-400 transition"
+                        className="p-2 rounded-xl bg-white hover:bg-amber-50 dark:bg-white/[0.08] dark:hover:bg-amber-500/20 text-slate-700 hover:text-amber-600 dark:text-zinc-300 dark:hover:text-amber-400 border border-slate-200 dark:border-transparent transition"
                         title="Copiar código de emparejamiento"
                       >
                         {copiedCode === currentScreen.pairingCode ? (
-                          <Check className="w-4 h-4 text-emerald-400" />
+                          <Check className="w-4 h-4 text-emerald-500" />
                         ) : (
                           <Copy className="w-4 h-4" />
                         )}
                       </button>
                     </div>
-                    <p className="text-[11px] text-zinc-400 leading-snug">
-                      En tu Smart TV, abre el navegador en <code className="text-white bg-white/[0.08] px-1.5 py-0.5 rounded font-mono">/tv/{slug}</code> e introduce este código.
+                    <p className="text-[11px] text-slate-600 dark:text-zinc-400 leading-snug">
+                      En tu Smart TV, abre el navegador en <code className="text-slate-900 dark:text-white bg-slate-200 dark:bg-white/[0.08] px-1.5 py-0.5 rounded font-mono">/tv/{slug}</code> e introduce este código.
                     </p>
                   </div>
 
@@ -2820,12 +2836,12 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                       <button
                         type="button"
                         onClick={() => handleUnpairScreen(currentScreen.id)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-rose-500/15 border border-white/[0.08] hover:border-rose-500/30 text-zinc-300 hover:text-rose-400 text-xs font-bold transition active:scale-95"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-rose-50 dark:bg-white/[0.06] dark:hover:bg-rose-500/15 border border-slate-200 dark:border-white/[0.08] hover:border-rose-300 dark:hover:border-rose-500/30 text-slate-700 hover:text-rose-600 dark:text-zinc-300 dark:hover:text-rose-400 text-xs font-bold transition active:scale-95 shadow-sm"
                       >
                         <Unlink className="w-3.5 h-3.5" /> Desvincular TV
                       </button>
                     ) : (
-                      <span className="text-xs text-amber-400 font-bold bg-amber-500/10 px-3 py-1.5 rounded-xl border border-amber-500/20">
+                      <span className="text-xs text-amber-700 dark:text-amber-400 font-bold bg-amber-500/10 px-3 py-1.5 rounded-xl border border-amber-500/20">
                         Esperando conexión desde TV
                       </span>
                     )}
@@ -4944,6 +4960,16 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
           handleDeleteBannerConfirmed();
         }}
         onCancel={() => setBannerToDelete(null)}
+      />
+
+      {/* ASISTENTE PASO A PASO PARA SMART TVS */}
+      <TvSetupWizard
+        open={tvWizardOpen}
+        onClose={() => setTvWizardOpen(false)}
+        screen={currentScreen}
+        tenantSlug={slug}
+        categories={categories}
+        onUpdateScreen={handleUpdateCurrentScreen}
       />
     </div>
   );
