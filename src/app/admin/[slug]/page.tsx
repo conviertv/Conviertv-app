@@ -64,7 +64,7 @@ import { useParams } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
 import { ThemeToggle } from '@/lib/theme';
 import { MediaUpload } from '@/components/MediaUpload';
-import { checkTenantLicense, getRenewalWhatsAppUrl } from '@/lib/license';
+import { checkTenantLicense, getRenewalWhatsAppUrl, getBannerPackageWhatsAppUrl } from '@/lib/license';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { ToggleSwitch } from '@/components/admin/ToggleSwitch';
 import { SortableItem } from '@/components/admin/SortableItem';
@@ -1283,10 +1283,6 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
   const handleChangeDisplayMode = async (mode: DisplayMode) => {
     if (!checkLicenseGuard()) return;
     if (!currentScreen) return;
-    if ((mode === 'cadena' || mode === 'reproductor') && !currentTenant?.isPremiumEnabled) {
-      alert('Esta plantilla requiere el Módulo Premium Franquicia.');
-      return;
-    }
     await fetch(`/api/screens/${currentScreen.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -2922,17 +2918,15 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                           <div className={`p-2 rounded-xl ${currentScreen.displayMode === 'cadena' ? 'bg-zinc-950/20 text-zinc-950' : 'bg-amber-500/15 text-amber-400'}`}>
                             {updatingScreen && currentScreen.displayMode === 'cadena' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Film className="w-4 h-4" />}
                           </div>
-                          {!currentTenant.isPremiumEnabled ? (
-                            <Lock className="w-3.5 h-3.5 text-zinc-500" />
-                          ) : currentScreen.displayMode === 'cadena' ? (
+                          {currentScreen.displayMode === 'cadena' && (
                             <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-950/20">
                               ACTIVA ✓
                             </span>
-                          ) : null}
+                          )}
                         </div>
-                        <p className="text-xs font-black">3. Cadena Franquicia</p>
+                        <p className="text-xs font-black">3. Cadena (Video + Menú)</p>
                         <p className={`text-[10px] mt-1 leading-relaxed ${currentScreen.displayMode === 'cadena' ? 'text-zinc-900' : 'text-zinc-400'}`}>
-                          Pantalla dividida: 50% Video promocional en bucle + 50% Catálogo dinámico en vivo.
+                          Pantalla dividida: 50% Video promocional en bucle (máx. 1 min) + 50% Catálogo dinámico.
                         </p>
                       </div>
                     </button>
@@ -2953,13 +2947,11 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                           <div className={`p-2 rounded-xl ${currentScreen.displayMode === 'reproductor' ? 'bg-zinc-950/20 text-zinc-950' : 'bg-amber-500/15 text-amber-400'}`}>
                             {updatingScreen && currentScreen.displayMode === 'reproductor' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
                           </div>
-                          {!currentTenant.isPremiumEnabled ? (
-                            <Lock className="w-3.5 h-3.5 text-zinc-500" />
-                          ) : currentScreen.displayMode === 'reproductor' ? (
+                          {currentScreen.displayMode === 'reproductor' && (
                             <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-950/20">
                               ACTIVA ✓
                             </span>
-                          ) : null}
+                          )}
                         </div>
                         <p className="text-xs font-black">4. Reproductor & Live</p>
                         <p className={`text-[10px] mt-1 leading-relaxed ${currentScreen.displayMode === 'reproductor' ? 'text-zinc-900' : 'text-zinc-400'}`}>
@@ -3173,23 +3165,22 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
 
                 {/* MULTIMEDIA AVANZADA (CADENA Y REPRODUCTOR) */}
                 <div className="space-y-3 pt-3 border-t border-white/[0.06]">
-                  <h4 className="text-xs font-black text-amber-400 uppercase tracking-wider flex items-center gap-2">
-                    Configuración Multimedia & Video
-                    {!currentTenant.isPremiumEnabled && (
-                      <span className="text-[10px] font-bold text-zinc-500 bg-white/[0.06] px-2 py-0.5 rounded-lg normal-case tracking-normal">
-                        Requiere Módulo Franquicia
-                      </span>
-                    )}
-                  </h4>
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-black text-amber-400 uppercase tracking-wider flex items-center gap-2">
+                      Configuración Multimedia & Video
+                    </h4>
+                    <span className="text-[10px] font-bold text-zinc-400 bg-white/[0.06] px-2 py-0.5 rounded-lg">
+                      1 video incluido (máx. 1 min)
+                    </span>
+                  </div>
                   <div>
                     <MediaUpload
-                      label="Video en Bucle (para plantilla Cadena Franquicia)"
+                      label="Video en Bucle (para plantilla Cadena o Video Central)"
                       accept="video"
                       value={currentScreen.loopVideoUrl || ''}
                       onChange={(v) => handleUpdateCurrentScreen({ loopVideoUrl: v })}
                       placeholder="Sube un video MP4/WebM o pega una URL de video"
-                      helpText="Sube un video promocional desde tu dispositivo o ingresa un enlace para reproducirlo en bucle continuo en la TV."
-                      disabled={!currentTenant.isPremiumEnabled}
+                      helpText="Permite 1 video promocional (duración máx. 1 min) o enlace de video para reproducirlo en bucle continuo en la TV."
                     />
                   </div>
                   <div>
@@ -3200,7 +3191,6 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                       value={currentScreen.liveVideoUrl || ''}
                       onSave={(v) => handleUpdateCurrentScreen({ liveVideoUrl: v })}
                       placeholder="https://www.youtube.com/embed/..."
-                      disabled={!currentTenant.isPremiumEnabled}
                     />
                   </div>
                 </div>
@@ -3301,31 +3291,44 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
 
         {activeTab === 'banners' && (
           <div className="space-y-5">
-            {/* ENCABEZADO MÓVIL (En desktop ya está en barra superior) */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 lg:hidden">
-              <div>
-                <h2 className="text-lg font-black text-white">Banners & Carteleras Publicitarias (1080p)</h2>
-                <p className="text-xs text-zinc-400">
-                  Crea spots visuales y anuncios a pantalla completa para tus Smart TVs en cualquier giro.
+            {/* PANEL DE CUPO Y PAQUETES DE BANNERS */}
+            <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-amber-500/10 via-[#181a24] to-[#181a24] border border-amber-500/20 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <div className="space-y-1 max-w-xl">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-sm font-black text-white flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-amber-400" /> Banners & Carteleras Publicitarias
+                  </h3>
+                  <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono font-black">
+                    Cupo: {banners.length} / {currentTenant.maxBanners} activos
+                  </span>
+                </div>
+                <p className="text-xs text-zinc-400 leading-relaxed">
+                  Los banners se adquieren como add-on independiente: <strong className="text-zinc-200">1 x $105</strong> · <strong className="text-zinc-200">5 x $457</strong> · <strong className="text-zinc-200">10 x $899</strong> MXN. El SuperAdmin libera tu paquete al instante tras confirmar tu pago.
                 </p>
               </div>
 
-              {/* Barra de progreso de cupo asignado */}
-              <div className="p-3 rounded-2xl bg-[#181a24] border border-white/[0.08] flex items-center gap-3 min-w-[200px]">
-                <div className="flex-1">
-                  <div className="flex items-center justify-between text-[11px] mb-1">
-                    <span className="text-zinc-400 font-bold">Cupo Asignado:</span>
-                    <span className="font-mono font-black text-amber-400">
-                      {banners.length} / {currentTenant.maxBanners}
-                    </span>
-                  </div>
-                  <div className="h-1.5 w-full bg-white/[0.06] rounded-full overflow-hidden">
+              <div className="flex items-center gap-3 w-full md:w-auto justify-end flex-wrap">
+                <div className="w-36 hidden sm:block">
+                  <div className="h-2 w-full bg-white/[0.08] rounded-full overflow-hidden">
                     <div
                       className="h-full bg-gradient-to-r from-amber-500 to-amber-400 rounded-full transition-all duration-300"
                       style={{ width: `${Math.min(100, (banners.length / Math.max(1, currentTenant.maxBanners)) * 100)}%` }}
                     />
                   </div>
+                  <span className="text-[10px] text-zinc-500 mt-1 block text-right font-mono">
+                    {Math.max(0, currentTenant.maxBanners - banners.length)} espacios disponibles
+                  </span>
                 </div>
+
+                <a
+                  href={getBannerPackageWhatsAppUrl(currentTenant.businessName, `Ampliación de cupo (actual: ${banners.length}/${currentTenant.maxBanners})`)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black shadow-lg shadow-amber-500/20 transition flex items-center gap-1.5 active:scale-95 whitespace-nowrap"
+                >
+                  <MessageCircle className="w-3.5 h-3.5 text-zinc-950" /> Adquirir más banners
+                  <ExternalLink className="w-3 h-3 text-zinc-900" />
+                </a>
               </div>
             </div>
 
@@ -3984,7 +3987,7 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                       <div className="flex items-center gap-2">
                         <h3 className="text-sm font-black text-white">{currentTenant.businessName}</h3>
                         <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30">
-                          {currentTenant.isPremiumEnabled ? 'PLAN FRANQUICIA' : 'PLAN PRO'}
+                          PLAN TODO INCLUIDO
                         </span>
                       </div>
                       <p className="text-xs text-zinc-400 mt-0.5">

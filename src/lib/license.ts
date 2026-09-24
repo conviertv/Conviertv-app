@@ -107,3 +107,15 @@ export function getRenewalWhatsAppUrl(businessName: string, licenseKey: string):
   );
   return `https://wa.me/${number}?text=${msg}`;
 }
+
+/**
+ * Retorna el mensaje predeterminado de WhatsApp para solicitar paquetes de banners
+ */
+export function getBannerPackageWhatsAppUrl(businessName: string, packageLabel: string = 'Paquete de Banners'): string {
+  const number = '5212281146267';
+  const msg = encodeURIComponent(
+    `Hola ConvierTV, deseo adquirir el cupo adicional de banners para mi negocio "${businessName}" (${packageLabel}).`
+  );
+  return `https://wa.me/${number}?text=${msg}`;
+}
+

@@ -21,6 +21,10 @@ import {
   Check,
   RefreshCw,
   X,
+  Video,
+  Image as ImageIcon,
+  Tag,
+  Sliders,
 } from 'lucide-react';
 import Link from 'next/link';
 import { ThemeToggle } from '@/lib/theme';
@@ -193,23 +197,70 @@ export default function SuperAdminPage() {
     }
   };
 
-  const handleTogglePremium = async (tenantId: string, current: boolean) => {
-    await fetch(`/api/tenants/${tenantId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ isPremiumEnabled: !current }),
-    });
-    loadData();
+  const handleReleaseBannerPackage = async (
+    tenantId: string,
+    businessName: string,
+    currentMax: number,
+    addCount: number,
+    priceLabel: string
+  ) => {
+    const newMax = currentMax + addCount;
+    if (
+      !confirm(
+        `¿Liberar paquete de ${addCount} banner${addCount > 1 ? 's' : ''} (${priceLabel}) para "${businessName}"?\n\n` +
+        `• Cupo actual: ${currentMax} banners\n` +
+        `• Nuevo cupo a asignar: ${newMax} banners`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/tenants/${tenantId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ maxBanners: newMax }),
+      });
+
+      if (res.ok) {
+        alert(`¡Paquete ${priceLabel} liberado con éxito!\n\n"${businessName}" ahora cuenta con un cupo total de ${newMax} banners.`);
+        loadData();
+      } else {
+        alert('Error al actualizar el cupo en el servidor.');
+      }
+    } catch {
+      alert('Error de conexión al liberar el paquete.');
+    }
   };
 
-  const handleAddQuota = async (tenantId: string, currentMax: number) => {
-    await fetch(`/api/tenants/${tenantId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ maxBanners: currentMax + 5 }),
-    });
-    alert('¡Se agregaron 5 espacios adicionales de banners a la cuenta!');
-    loadData();
+  const handleSetCustomQuota = async (tenantId: string, businessName: string, currentMax: number) => {
+    const input = prompt(
+      `Ingresa el nuevo cupo total de banners para "${businessName}":`,
+      currentMax.toString()
+    );
+    if (input === null) return;
+    const parsed = parseInt(input.trim(), 10);
+    if (isNaN(parsed) || parsed < 0) {
+      alert('Por favor ingresa un número válido (mayor o igual a 0).');
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/tenants/${tenantId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ maxBanners: parsed }),
+      });
+
+      if (res.ok) {
+        alert(`Cupo actualizado a ${parsed} banners para "${businessName}".`);
+        loadData();
+      } else {
+        alert('Error al actualizar el cupo en el servidor.');
+      }
+    } catch {
+      alert('Error de conexión al actualizar el cupo.');
+    }
   };
 
   const handleResetDefaults = async () => {
@@ -359,71 +410,141 @@ export default function SuperAdminPage() {
               </div>
 
               {/* PANEL DE CONTROL DE LA CUENTA */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 mt-4">
                 {/* Control 1: Activar / Renovar 365 días */}
-                <div className="bg-slate-50 dark:bg-zinc-950 p-3.5 rounded-2xl border border-slate-200 dark:border-zinc-800/90 flex flex-col justify-between">
+                <div className="bg-slate-50 dark:bg-zinc-950 p-4 rounded-2xl border border-slate-200 dark:border-zinc-800/90 flex flex-col justify-between">
                   <div>
-                    <span className="text-xs font-bold text-slate-700 dark:text-zinc-400 flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> Suscripción Anual ($1,500)
-                    </span>
-                    <p className="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-800 dark:text-zinc-200 flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5 text-amber-500" /> Suscripción ConvierTV
+                      </span>
+                      <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
+                        lic.isExpired
+                          ? 'bg-rose-500/20 text-rose-500'
+                          : t.licenseStatus === 'active'
+                          ? 'bg-emerald-500/20 text-emerald-500'
+                          : 'bg-amber-500/20 text-amber-500'
+                      }`}>
+                        {lic.isExpired ? 'Vencida' : t.licenseStatus === 'active' ? 'Activa' : 'Prueba'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1.5 font-medium">
                       {lic.isExpired
                         ? `Venció el: ${new Date(lic.expiresAt).toLocaleDateString()}`
                         : t.licenseStatus === 'active'
                         ? `Vence: ${new Date(t.licenseExpiresAt || '').toLocaleDateString()}`
                         : `Prueba termina: ${new Date(t.trialEndsAt).toLocaleDateString()}`}
                     </p>
+                    <p className="text-[10px] text-slate-400 dark:text-zinc-500 mt-2 leading-relaxed">
+                      Desbloquea todo el sistema: Menú digital en vivo, Videowalls, Plantilla Cadena, Reproductor, Códigos QR y Ticker.
+                    </p>
                   </div>
                   <button
                     onClick={() => handleActivateLicense(t.id)}
-                    className={`mt-3 w-full py-2 rounded-xl text-white font-extrabold text-xs shadow transition ${
+                    className={`mt-3 w-full py-2.5 rounded-xl text-white font-extrabold text-xs shadow transition ${
                       lic.isExpired
                         ? 'bg-rose-600 hover:bg-rose-500 animate-pulse'
                         : 'bg-emerald-600 hover:bg-emerald-500'
                     }`}
                   >
-                    {lic.isExpired ? 'Reactivar (+365 Días)' : 'Renovar +365 Días'}
+                    {lic.isExpired ? 'Reactivar Suscripción (+365 Días)' : 'Renovar +365 Días ($1,500 MXN)'}
                   </button>
                 </div>
 
-                {/* Control 2: Módulo Premium (CADENA y REPRODUCTOR) */}
-                <div className="bg-slate-50 dark:bg-zinc-950 p-3.5 rounded-2xl border border-slate-200 dark:border-zinc-800/90 flex flex-col justify-between">
+                {/* Control 2: Reglas de Contenido Incluidas */}
+                <div className="bg-slate-50 dark:bg-zinc-950 p-4 rounded-2xl border border-slate-200 dark:border-zinc-800/90 flex flex-col justify-between">
                   <div>
-                    <span className="text-xs font-bold text-slate-700 dark:text-zinc-400 flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> Módulo Premium
+                    <span className="text-xs font-bold text-slate-800 dark:text-zinc-200 flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5 text-amber-500" /> Límites de Contenido
                     </span>
-                    <p className="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">
-                      Habilita plantillas CADENA (Video en bucle) y REPRODUCTOR (Comedor).
-                    </p>
+                    <div className="mt-2.5 space-y-2">
+                      <div className="flex items-center justify-between text-xs bg-white dark:bg-zinc-900 p-2 rounded-xl border border-slate-200/60 dark:border-zinc-800">
+                        <span className="text-slate-600 dark:text-zinc-400 flex items-center gap-1.5 font-medium">
+                          <Video className="w-3.5 h-3.5 text-amber-500" /> Video en bucle / spot
+                        </span>
+                        <span className="text-[11px] font-black text-slate-900 dark:text-white">
+                          1 video (máx. 1 min)
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-xs bg-white dark:bg-zinc-900 p-2 rounded-xl border border-slate-200/60 dark:border-zinc-800">
+                        <span className="text-slate-600 dark:text-zinc-400 flex items-center gap-1.5 font-medium">
+                          <ImageIcon className="w-3.5 h-3.5 text-emerald-500" /> Fotos de productos
+                        </span>
+                        <span className="text-[11px] font-black text-emerald-600 dark:text-emerald-400">
+                          Ilimitadas (Cloudinary)
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-xs bg-white dark:bg-zinc-900 p-2 rounded-xl border border-slate-200/60 dark:border-zinc-800">
+                        <span className="text-slate-600 dark:text-zinc-400 flex items-center gap-1.5 font-medium">
+                          <Tv className="w-3.5 h-3.5 text-blue-500" /> Smart TVs incluidas
+                        </span>
+                        <span className="text-[11px] font-black text-slate-900 dark:text-white">
+                          Hasta {t.maxScreens || 3} Pantallas
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <button
-                    onClick={() => handleTogglePremium(t.id, t.isPremiumEnabled)}
-                    className={`mt-3 w-full py-2 rounded-xl font-extrabold text-xs transition ${
-                      t.isPremiumEnabled
-                        ? 'bg-amber-500 text-zinc-950 hover:bg-amber-400'
-                        : 'bg-slate-200 hover:bg-slate-300 text-slate-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:text-white'
-                    }`}
-                  >
-                    {t.isPremiumEnabled ? 'Premium Activo ✓' : 'Habilitar Premium'}
-                  </button>
+                  <p className="text-[10px] text-slate-400 dark:text-zinc-500 mt-2">
+                    Todo incluido sin costo extra al pagar la suscripción anual.
+                  </p>
                 </div>
 
-                {/* Control 3: Ampliar Cupo de Banners */}
-                <div className="bg-slate-50 dark:bg-zinc-950 p-3.5 rounded-2xl border border-slate-200 dark:border-zinc-800/90 flex flex-col justify-between">
+                {/* Control 3: Liberación de Paquetes de Banners */}
+                <div className="bg-slate-50 dark:bg-zinc-950 p-4 rounded-2xl border border-slate-200 dark:border-zinc-800/90 flex flex-col justify-between">
                   <div>
-                    <span className="text-xs font-bold text-slate-700 dark:text-zinc-400 flex items-center gap-1.5">
-                      <PlusCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> Cupo de Banners
-                    </span>
-                    <p className="text-[11px] text-slate-500 dark:text-zinc-500 mt-1">
-                      Límite actual: <strong className="text-slate-900 dark:text-white">{t.maxBanners}</strong> banners activos simultáneos.
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-800 dark:text-zinc-200 flex items-center gap-1.5">
+                        <Tag className="w-3.5 h-3.5 text-amber-500" /> Cupo de Banners Publicitarios
+                      </span>
+                      <span className="text-xs font-mono font-black text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded-lg border border-amber-500/20">
+                        {t.maxBanners} contratados
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1">
+                      Liberar paquete cuando el cliente confirme su pago:
                     </p>
+
+                    <div className="grid grid-cols-3 gap-1.5 mt-2.5">
+                      <button
+                        onClick={() => handleReleaseBannerPackage(t.id, t.businessName, t.maxBanners, 1, '$105 MXN')}
+                        className="p-2 rounded-xl bg-white hover:bg-amber-50 text-slate-800 dark:bg-zinc-900 dark:hover:bg-zinc-800 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 text-center transition flex flex-col items-center hover:border-amber-400 shadow-sm active:scale-95"
+                        title="Liberar 1 Banner Individual por $105 MXN"
+                      >
+                        <span className="text-xs font-black">+1 Banner</span>
+                        <span className="text-[10px] font-mono text-amber-600 dark:text-amber-400 font-bold">$105</span>
+                      </button>
+
+                      <button
+                        onClick={() => handleReleaseBannerPackage(t.id, t.businessName, t.maxBanners, 5, '$457 MXN')}
+                        className="p-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30 text-center transition flex flex-col items-center shadow-sm active:scale-95"
+                        title="Liberar Paquete de 5 Banners por $457 MXN"
+                      >
+                        <span className="text-xs font-black">+5 Banners</span>
+                        <span className="text-[10px] font-mono text-amber-600 dark:text-amber-400 font-black">$457</span>
+                      </button>
+
+                      <button
+                        onClick={() => handleReleaseBannerPackage(t.id, t.businessName, t.maxBanners, 10, '$899 MXN')}
+                        className="p-2 rounded-xl bg-white hover:bg-amber-50 text-slate-800 dark:bg-zinc-900 dark:hover:bg-zinc-800 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 text-center transition flex flex-col items-center hover:border-amber-400 shadow-sm active:scale-95"
+                        title="Liberar Paquete de 10 Banners por $899 MXN"
+                      >
+                        <span className="text-xs font-black">+10 Banners</span>
+                        <span className="text-[10px] font-mono text-amber-600 dark:text-amber-400 font-bold">$899</span>
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    onClick={() => handleAddQuota(t.id, t.maxBanners)}
-                    className="mt-3 w-full py-2 rounded-xl bg-slate-200/80 hover:bg-slate-200 text-slate-800 border border-slate-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-amber-400 dark:border-amber-500/20 font-extrabold text-xs transition"
-                  >
-                    +5 Espacios de Banner
-                  </button>
+
+                  <div className="mt-2.5 pt-2 border-t border-slate-200/60 dark:border-zinc-800/80 flex items-center justify-between">
+                    <span className="text-[10px] text-slate-400 dark:text-zinc-500">
+                      Venta adicional de banners
+                    </span>
+                    <button
+                      onClick={() => handleSetCustomQuota(t.id, t.businessName, t.maxBanners)}
+                      className="text-[10px] font-bold text-slate-600 hover:text-amber-600 dark:text-zinc-400 dark:hover:text-amber-400 underline transition"
+                    >
+                      Ajustar cupo
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

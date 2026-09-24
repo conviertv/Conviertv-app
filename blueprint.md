@@ -70,6 +70,14 @@ Next.js 16 + React 19 + PostgreSQL en producción sobre VPS Hostinger con Coolif
 
 ## 4. Cambios hechos
 
+- [2026-09-24] Modelo de Negocio Unificado y Venta de Paquetes de Banners (`src/app/superadmin/page.tsx`, `src/app/admin/[slug]/page.tsx`, `src/lib/license.ts`):
+  - **Eliminación del concepto "modo premium"**: Al pagar la suscripción anual ($1,500 MXN) se desbloquea el 100% de la plataforma (Videowalls, Plantilla Cadena con video en bucle, Reproductor PIP, Menú QR, Ticker y Dayparting). Se removieron los candados y alertas de "Módulo Franquicia".
+  - **Reglas oficiales de contenido**: 1 video permitido (máx. 1 minuto en bucle o YouTube) e imágenes de platillos ilimitadas vía Cloudinary CDN.
+  - **Sistema de liberación de cupos de banners**:
+    - Precios oficiales: 1 Banner individual ($105), Paquete de 5 ($457) y Paquete de 10 ($899).
+    - En `/superadmin`: Tarjetas rediseñadas con botones de liberación rápida de cada paquete (+1, +5, +10) con confirmación detallada y botón para ajuste de cupo manual.
+    - En `/admin/[slug]`: Pestaña de Banners con panel informativo de paquetes oficiales y botón directo de WhatsApp para solicitar ampliación al SuperAdmin con mensaje pre-rellenado.
+
 - [2026-09-24] Almacenamiento Permanente en Cloudinary y Unificación de Imágenes sin Recorte (`src/lib/cloudinary.ts`, `src/app/api/upload/route.ts`, `src/app/tv/[slug]/page.tsx`, `src/app/admin/[slug]/page.tsx`, `src/app/m/[slug]/page.tsx`, `src/components/MediaUpload.tsx`, `.env.example`):
   - **Diagnóstico y solución de memoria/disco VPS**: Los uploads de usuarios se guardaban localmente en `public/uploads` dentro del contenedor Docker efímero, lo cual causaba pérdida de archivos en cada redeploy y riesgo de saturación del disco de la VPS. Se implementó la integración oficial con Cloudinary (`src/lib/cloudinary.ts`) con subida directa en buffer, conversión automática a WebP optimizado (ahorro del 30-70% en peso), limitación a 1920px máx y entrega vía CDN global segura. Incluye fallback local automático para entorno de desarrollo.
   - **Unificación visual de imágenes**: Se sustituyó el recorte agresivo de `object-cover` por `object-contain` con contenedores centrados y fondo elegante oscuro en todas las plantillas de TV (Super catálogo, Fusión complementaria, Cadena dividida y Category Split), en el preview del panel admin y en el modal de detalle del menú móvil del cliente (`/m/[slug]`). Las fotos de platillos y productos ahora se aprecian 100% completas sin recortar bordes independientemente de su relación de aspecto original (1:1, 4:3, 16:9, etc.).
