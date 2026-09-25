@@ -186,15 +186,6 @@ export default function HomePage() {
             <MessageCircle className="w-5 h-5 text-emerald-400" />
             Dudas por WhatsApp
           </a>
-
-          <Link
-            href="/tv/tacos-el-guero"
-            target="_blank"
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-4 rounded-2xl bg-zinc-900/60 border border-zinc-800 hover:border-zinc-600 text-zinc-400 hover:text-white font-bold text-sm transition"
-          >
-            <Tv className="w-4 h-4 text-amber-400" />
-            Ver demo
-          </Link>
         </div>
       </section>
 

@@ -15,6 +15,14 @@ import {
   Flame,
   ShieldAlert,
   MessageCircle,
+  Film,
+  ClipboardPaste,
+  Check,
+  Clock,
+  Eye,
+  EyeOff,
+  QrCode,
+  Store as StoreIcon,
 } from 'lucide-react';
 import { checkTenantLicense, getRenewalWhatsAppUrl } from '@/lib/license';
 import { useParams } from 'next/navigation';
@@ -52,6 +60,28 @@ function PairingScreen({ slug, onPaired }: { slug: string; onPaired: (screenId: 
   const [code, setCode] = React.useState('');
   const [error, setError] = React.useState('');
   const [loading, setLoading] = React.useState(false);
+  const [pasted, setPasted] = React.useState(false);
+
+  const handlePaste = async () => {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.readText) {
+        const text = await navigator.clipboard.readText();
+        const clean = text ? text.trim().toUpperCase() : '';
+        if (clean) {
+          setCode(clean);
+          setError('');
+          setPasted(true);
+          setTimeout(() => setPasted(false), 2000);
+        } else {
+          setError('El portapapeles está vacío. Copia primero el código desde el panel admin.');
+        }
+      } else {
+        setError('Tu navegador no admite acceso directo al portapapeles. Pega con Ctrl+V.');
+      }
+    } catch {
+      setError('No se pudo acceder al portapapeles. Puedes escribir el código manualmente o pegar con Ctrl+V.');
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -106,16 +136,46 @@ function PairingScreen({ slug, onPaired }: { slug: string; onPaired: (screenId: 
 
         {/* Formulario */}
         <form onSubmit={handleSubmit} className="w-full max-w-sm space-y-4">
-          <div className="space-y-2">
-            <input
-              type="text"
-              value={code}
-              onChange={(e) => { setCode(e.target.value.toUpperCase()); setError(''); }}
-              placeholder="Ej: TV-A1B2"
-              maxLength={20}
-              autoFocus
-              className="w-full bg-zinc-900 border-2 border-zinc-700 focus:border-amber-500 rounded-2xl px-6 py-4 text-white text-2xl font-black text-center tracking-widest placeholder-zinc-600 focus:outline-none transition"
-            />
+          <div className="space-y-3">
+            <div className="relative flex items-center">
+              <input
+                type="text"
+                value={code}
+                onChange={(e) => { setCode(e.target.value.toUpperCase()); setError(''); }}
+                placeholder="Ej: TV-A1B2"
+                maxLength={20}
+                autoFocus
+                className="w-full bg-zinc-900 border-2 border-zinc-700 focus:border-amber-500 rounded-2xl pl-5 pr-14 py-4 text-white text-2xl font-black text-center tracking-widest placeholder-zinc-600 focus:outline-none transition shadow-inner"
+              />
+              <button
+                type="button"
+                onClick={handlePaste}
+                title="Pegar código copiado del portapapeles"
+                className={`absolute right-2.5 top-1/2 -translate-y-1/2 p-2.5 rounded-xl transition flex items-center justify-center active:scale-95 ${
+                  pasted
+                    ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
+                    : 'bg-white/[0.08] hover:bg-amber-500 hover:text-zinc-950 text-zinc-300 border border-white/[0.06]'
+                }`}
+              >
+                {pasted ? (
+                  <Check className="w-5 h-5 text-emerald-400" />
+                ) : (
+                  <ClipboardPaste className="w-5 h-5" />
+                )}
+              </button>
+            </div>
+
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={handlePaste}
+                className="text-xs font-bold text-zinc-400 hover:text-amber-400 transition flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.06] active:scale-95"
+              >
+                <ClipboardPaste className="w-3.5 h-3.5 text-amber-400" />
+                <span>Pegar código copiado</span>
+              </button>
+            </div>
+
             {error && (
               <div className="flex items-start gap-2 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3">
                 <AlertTriangle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
@@ -175,10 +235,8 @@ export default function TvPage() {
       const q = new URLSearchParams(window.location.search);
       const queryScreenId = q.get('screenId');
       const isPreview = q.get('preview') === 'true';
-      if (queryScreenId) {
-        targetScreenId = queryScreenId;
-      } else if (isPreview) {
-        targetScreenId = 'preview';
+      if (isPreview) {
+        targetScreenId = queryScreenId || 'preview';
       }
     }
     const stored = typeof window !== 'undefined' ? localStorage.getItem(`ptv_assigned_screen_${slug}`) : null;
@@ -230,12 +288,49 @@ function TvContent({
   const [banners, setBanners] = useState<PromoBanner[]>([]);
   const [pageIndex, setPageIndex] = useState(0);
   const [bannerIndex, setBannerIndex] = useState(0);
-  const [isPipActive, setIsPipActive] = useState(false);
   const [currentTime, setCurrentTime] = useState('');
   const [origin, setOrigin] = useState('');
   const [isPreview, setIsPreview] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Preferencias de visibilidad para secciones de la TV (Modo Cine, Ocultar Secciones)
+  const [uiPrefs, setUiPrefs] = useState<{
+    hideAll: boolean;
+    showBrand: boolean;
+    showClock: boolean;
+    showQr: boolean;
+    showTicker: boolean;
+  }>({
+    hideAll: false,
+    showBrand: true,
+    showClock: true,
+    showQr: true,
+    showTicker: true,
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const q = new URLSearchParams(window.location.search);
+      const hideAllQuery = q.get('hideAll') === 'true';
+      const hideBrandQuery = q.get('hideBrand') === 'true';
+      const hideClockQuery = q.get('hideClock') === 'true';
+      const hideQrQuery = q.get('hideQr') === 'true';
+      const hideTickerQuery = q.get('hideTicker') === 'true';
+
+      const raw = localStorage.getItem(`ptv_tv_prefs_${slug}`);
+      const saved = raw ? JSON.parse(raw) : {};
+
+      setUiPrefs({
+        hideAll: hideAllQuery || saved.hideAll || false,
+        showBrand: hideBrandQuery ? false : (saved.showBrand ?? true),
+        showClock: hideClockQuery ? false : (saved.showClock ?? true),
+        showQr: hideQrQuery ? false : (saved.showQr ?? true),
+        showTicker: hideTickerQuery ? false : (saved.showTicker ?? true),
+      });
+    } catch { /* parse error */ }
+  }, [slug]);
 
   // Carga de datos desde la API
   const loadData = useCallback(async () => {
@@ -330,6 +425,40 @@ function TvContent({
     return () => clearInterval(timer);
   }, []);
 
+  const togglePref = useCallback((key: keyof typeof uiPrefs) => {
+    setUiPrefs((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(`ptv_tv_prefs_${slug}`, JSON.stringify(next));
+      }
+      return next;
+    });
+  }, [slug]);
+
+  // Atajos de teclado en TV (H: Ocultar/Mostrar Todo, B: Marca, C: Reloj, Q: QR, T: Cintillo, F: Pantalla Completa)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea') return;
+
+      if (e.key === 'h' || e.key === 'H') {
+        togglePref('hideAll');
+      } else if (e.key === 'b' || e.key === 'B') {
+        togglePref('showBrand');
+      } else if (e.key === 'c' || e.key === 'C') {
+        togglePref('showClock');
+      } else if (e.key === 'q' || e.key === 'Q') {
+        togglePref('showQr');
+      } else if (e.key === 't' || e.key === 'T') {
+        togglePref('showTicker');
+      } else if (e.key === 'f' || e.key === 'F') {
+        toggleFullscreen();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [togglePref]);
+
   // Dayparting: Filtro inteligente según hora actual del día
   const availableProducts = useMemo(() => {
     const activeProducts = products.filter((p) => p.isAvailable);
@@ -386,17 +515,6 @@ function TvContent({
     return () => clearInterval(interval);
   }, [screen, banners.length]);
 
-  // Ciclo Picture-in-Picture para Plantilla REPRODUCTOR
-  useEffect(() => {
-    if (!screen || screen.displayMode !== 'reproductor') return;
-    const intervalMin = (screen.livePipIntervalMinutes || 3) * 60 * 1000;
-    const durationSec = (screen.livePipDurationSeconds || 15) * 1000;
-    const pipTimer = setInterval(() => {
-      setIsPipActive(true);
-      setTimeout(() => setIsPipActive(false), durationSec);
-    }, intervalMin);
-    return () => clearInterval(pipTimer);
-  }, [screen]);
 
   // Toggle pantalla completa para navegador de TV
   const toggleFullscreen = () => {
@@ -439,9 +557,44 @@ function TvContent({
     );
   }
 
-  // Candado de licencia vencida
+  // Candado de licencia vencida o pausada
   const licenseInfo = checkTenantLicense(tenant);
 
+  // Suscripción pausada manualmente por el superadmin
+  if (licenseInfo.isPaused) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-zinc-950 text-white p-8 text-center select-none relative overflow-hidden">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-sky-500/10 via-zinc-950 to-black pointer-events-none" />
+        <div className="relative z-10 max-w-xl w-full flex flex-col items-center gap-7">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-400 text-xs sm:text-sm font-black uppercase tracking-widest">
+            <ShieldAlert className="w-4 h-4" /> Servicio Temporalmente Pausado
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight">{tenant.businessName}</h1>
+            <p className="text-zinc-400 text-sm sm:text-base max-w-lg mx-auto leading-relaxed">
+              La transmisión de esta pantalla ha sido pausada por el administrador del sistema. El servicio se reanudará automáticamente una vez que sea reactivado.
+            </p>
+          </div>
+          <div className="bg-zinc-900/90 border border-zinc-800 rounded-3xl p-6 flex items-center gap-5 shadow-2xl shadow-black/70 max-w-md w-full text-left">
+            <div className="w-14 h-14 rounded-2xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center shrink-0">
+              <Smartphone className="w-7 h-7 text-sky-400" />
+            </div>
+            <div className="space-y-1">
+              <p className="text-xs font-black uppercase tracking-wider text-sky-400">¿Necesitas ayuda?</p>
+              <p className="text-sm text-zinc-200 font-bold">Contacta a ConvierTV para reactivar tu servicio</p>
+              <p className="text-xs font-mono text-zinc-500">Licencia: <span className="text-white font-bold">{tenant.licenseKey}</span></p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 text-xs text-zinc-500">
+            <div className="w-2 h-2 rounded-full bg-sky-500 animate-ping" />
+            <span>Comprobando estado cada 30 segundos...</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Licencia vencida (prueba o anual)
   if (licenseInfo.isExpired) {
     const renewalUrl = getRenewalWhatsAppUrl(tenant.businessName, tenant.licenseKey);
     return (
@@ -504,6 +657,7 @@ function TvContent({
     );
   }
 
+
   const qrUrl = `${origin}/m/${tenant.slug}`;
   const isFused = Boolean(screen.fusionGroupId);
   const fusionRole = screen.fusionRole || 'independent';
@@ -512,6 +666,7 @@ function TvContent({
   // Productos filtrados según la configuración de esta pantalla
   const currentProducts = screenProducts.slice(pageIndex * itemsPerPage, (pageIndex + 1) * itemsPerPage);
   const isPortrait = screen.orientation === 'portrait';
+  const isReproductor = screen.displayMode === 'reproductor';
 
   return (
     <main
@@ -519,73 +674,38 @@ function TvContent({
         isPortrait ? 'max-w-[1080px] mx-auto aspect-[9/16]' : 'aspect-[16/9]'
       }`}
     >
-      {/* HEADER SUPERIOR */}
-      <header className="relative z-20 flex items-center justify-between px-8 py-4 bg-zinc-900/90 backdrop-blur-md border-b border-zinc-800/80 shadow-lg">
-        <div className="flex items-center gap-4">
-          {tenant.logoUrl ? (
-            <img
-              src={tenant.logoUrl}
-              alt={tenant.businessName}
-              className="w-12 h-12 rounded-xl object-cover border border-zinc-700 shadow"
-            />
-          ) : (
-            <div className="w-12 h-12 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center font-black text-amber-400 text-xl">
-              {tenant.businessName.charAt(0)}
+      {/* MODO REPRODUCTOR: HUD FLOTANTE TRANSLÚCIDO (CÁPSULAS SUPERIORES) */}
+      {isReproductor && !uiPrefs.hideAll && (
+        <>
+          {/* HUD Superior Izquierdo: Marca (Logo + Nombre) */}
+          {uiPrefs.showBrand && (
+            <div className="absolute top-5 left-5 z-30 flex items-center gap-2.5 px-4 py-2 rounded-full bg-black/50 backdrop-blur-md border border-white/10 shadow-2xl transition-all duration-300 pointer-events-none">
+              {tenant.logoUrl ? (
+                <img
+                  src={tenant.logoUrl}
+                  alt={tenant.businessName}
+                  className="w-6 h-6 rounded-md object-contain bg-white/5 p-0.5"
+                />
+              ) : (
+                <div className="w-6 h-6 rounded-md bg-amber-500/20 border border-amber-500/30 flex items-center justify-center font-black text-amber-400 text-xs">
+                  {tenant.businessName.charAt(0)}
+                </div>
+              )}
+              <span className="font-bold text-white text-xs sm:text-sm tracking-tight truncate max-w-[240px]">
+                {tenant.businessName}
+              </span>
             </div>
           )}
-          <div>
-            <h1 className="text-2xl font-black tracking-tight text-white flex items-center gap-2">
-              {tenant.businessName}
-              {isFused ? (
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 font-black uppercase tracking-wider flex items-center gap-1.5 shadow-sm">
-                  <Layers className="w-3.5 h-3.5 text-amber-400" />
-                  {fusionRole === 'duo_left' && 'Díptico • Izquierda'}
-                  {fusionRole === 'duo_right' && 'Díptico • Derecha'}
-                  {fusionRole === 'trio_left' && 'Tríptico • Canal 1'}
-                  {fusionRole === 'trio_center' && 'Tríptico • Canal 2 (Centro)'}
-                  {fusionRole === 'trio_right' && 'Tríptico • Canal 3'}
-                  {fusionRole === 'quad_left' && 'Cuádruple • Canal 1'}
-                  {fusionRole === 'quad_center_left' && 'Cuádruple • Canal 2'}
-                  {fusionRole === 'quad_center_right' && 'Cuádruple • Canal 3'}
-                  {fusionRole === 'quad_right' && 'Cuádruple • Canal 4'}
-                </span>
-              ) : (
-                <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30 font-semibold uppercase">
-                  Menú en Vivo
-                </span>
-              )}
-            </h1>
-            <p className="text-xs text-zinc-400">
-              {screen.screenName} • Precios actualizados al instante
-            </p>
-          </div>
-        </div>
 
-        {/* RELOJ & PANTALLA COMPLETA */}
-        <div className="flex items-center gap-6">
-
-          <div className="text-right">
-            <span className="text-2xl font-black font-mono tracking-wider text-amber-400">
-              {currentTime}
-            </span>
-            <p className="text-[10px] text-zinc-400 uppercase tracking-widest font-semibold">
-              Servicio Abierto
-            </p>
-          </div>
-
-          {!isPreview && (
-            <button
-              onClick={toggleFullscreen}
-              className={`p-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white transition ${
-                showControls ? 'opacity-90' : 'opacity-0'
-              }`}
-              title="Pantalla Completa"
-            >
-              <Maximize2 className="w-5 h-5" />
-            </button>
+          {/* HUD Superior Derecho: Reloj Digital */}
+          {uiPrefs.showClock && (
+            <div className="absolute top-5 right-5 z-30 flex items-center gap-2 px-4 py-2 rounded-full bg-black/50 backdrop-blur-md border border-white/10 shadow-2xl font-mono text-xs sm:text-sm font-bold text-amber-400 tracking-wider transition-all duration-300 pointer-events-none">
+              <Clock className="w-3.5 h-3.5 text-amber-400" />
+              <span>{currentTime}</span>
+            </div>
           )}
-        </div>
-      </header>
+        </>
+      )}
 
       {/* ÁREA CENTRAL SEGÚN LA PLANTILLA O MODO FUSIÓN ACTIVO */}
       <section className="relative z-10 flex-1 flex flex-col overflow-hidden">
@@ -1047,77 +1167,241 @@ function TvContent({
               </div>
             )}
 
-            {/* PLANTILLA 4: "REPRODUCTOR" (Video Web + Picture-in-Picture) */}
+            {/* PLANTILLA 4: "REPRODUCTOR" (Video Web o Video Local continuo) */}
             {screen.displayMode === 'reproductor' && (
               <div className="relative flex-1 w-full h-full bg-black overflow-hidden">
-                <div
-                  className={`transition-all duration-700 ease-in-out ${
-                    isPipActive
-                      ? 'absolute top-6 right-6 w-96 h-56 z-20 rounded-2xl shadow-2xl border-2 border-amber-500 overflow-hidden'
-                      : 'absolute inset-0 w-full h-full z-10'
-                  }`}
-                >
+                <div className="absolute inset-0 w-full h-full z-10">
                   {screen.liveVideoUrl ? (
-                    <iframe
-                      src={toYouTubeEmbed(screen.liveVideoUrl)}
-                      title="Reproductor en Vivo"
-                      className="w-full h-full border-0 pointer-events-none"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    />
+                    isYouTubeUrl(screen.liveVideoUrl) ? (
+                      <iframe
+                        src={toYouTubeEmbed(screen.liveVideoUrl)}
+                        title="Reproductor en Vivo"
+                        className="w-full h-full border-0 pointer-events-none"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      />
+                    ) : (
+                      <video
+                        src={screen.liveVideoUrl}
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        className="w-full h-full object-cover"
+                      />
+                    )
+                  ) : screen.loopVideoUrl ? (
+                    isYouTubeUrl(screen.loopVideoUrl) ? (
+                      <iframe
+                        src={toYouTubeEmbed(screen.loopVideoUrl)}
+                        title="Video en Bucle"
+                        className="w-full h-full border-0 pointer-events-none"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      />
+                    ) : (
+                      <video
+                        src={screen.loopVideoUrl}
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        className="w-full h-full object-cover"
+                      />
+                    )
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center text-zinc-500">
-                      <p>Configura la URL de transmisión o YouTube en el panel</p>
+                    <div className="w-full h-full flex flex-col items-center justify-center text-zinc-500 gap-3">
+                      <Film className="w-12 h-12 text-zinc-700" />
+                      <p className="text-sm font-medium">Configura un video subido (hasta 1 min) o enlace de YouTube en el panel de administración</p>
                     </div>
                   )}
                 </div>
-
-                {isPipActive && (
-                  <div className="absolute inset-0 z-10 p-10 flex flex-col justify-center bg-zinc-950/95 backdrop-blur-xl animate-fadeIn">
-                    <div className="max-w-2xl">
-                      <span className="bg-amber-500 text-zinc-950 font-black px-4 py-1.5 rounded-xl uppercase text-sm tracking-wider">
-                        Sugerencia del Chef
-                      </span>
-                      <h2 className="text-5xl font-black text-white mt-4 leading-tight">
-                        {availableProducts[0]?.name || 'Prueba nuestras especialidades'}
-                      </h2>
-                      <p className="text-zinc-300 text-lg mt-3 leading-relaxed">{availableProducts[0]?.description}</p>
-                      <p className="text-6xl font-black text-amber-400 font-mono mt-6">
-                        ${Number(availableProducts[0]?.price || 0).toFixed(2)}
-                      </p>
-                    </div>
-                  </div>
-                )}
               </div>
             )}
           </>
         )}
       </section>
 
-      {/* CINTILLO TICKER (Solo si está habilitado) */}
-      {screen.tickerEnabled && (
-        <footer className="relative z-20 bg-amber-500 text-zinc-950 font-extrabold text-sm py-1.5 px-4 overflow-hidden whitespace-nowrap shadow-inner flex items-center">
-          <span className="animate-marquee inline-block font-sans tracking-wide">
-            {screen.tickerText}
-          </span>
+      {/* ─────────────────────────────────────────────────────────────
+          CASO 1: MODO REPRODUCTOR (Video 100% pantalla completa)
+          Elementos inferiores flotantes translúcidos
+      ───────────────────────────────────────────────────────────── */}
+      {isReproductor && !uiPrefs.hideAll && (
+        <>
+          {/* Cintillo Ticker Translúcido para Reproductor */}
+          {screen.tickerEnabled && uiPrefs.showTicker && (
+            <div className="absolute bottom-0 inset-x-0 z-30 bg-black/60 backdrop-blur-md border-t border-white/10 text-amber-300 font-bold text-xs py-1.5 px-4 overflow-hidden whitespace-nowrap shadow-lg flex items-center pointer-events-none">
+              <span className="animate-marquee inline-block font-sans tracking-wide">
+                {screen.tickerText}
+              </span>
+            </div>
+          )}
+
+          {/* Código QR Flotante Compacto para Reproductor */}
+          {screen.qrEnabled && uiPrefs.showQr && (
+            <div
+              className={`absolute ${
+                screen.tickerEnabled && uiPrefs.showTicker ? 'bottom-9' : 'bottom-5'
+              } right-5 z-30 bg-black/60 backdrop-blur-md border border-white/10 rounded-2xl p-2.5 shadow-2xl flex items-center gap-2.5 pointer-events-auto transition-all`}
+            >
+              <div className="text-right pl-1">
+                <p className="text-[10px] font-black uppercase text-amber-400 tracking-wider flex items-center justify-end gap-1">
+                  <Smartphone className="w-3 h-3" /> Menú Celular
+                </p>
+                <p className="text-[11px] font-black text-white leading-tight mt-0.5">Escanea aquí</p>
+              </div>
+              <div className="p-1.5 bg-white rounded-xl shadow-lg shrink-0">
+                <QRCodeSVG value={qrUrl} size={58} level="M" />
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* ─────────────────────────────────────────────────────────────
+          CASO 2: MODOS MENÚ / SUPER / BANNERS / CADENA
+          Barra Inferior Unificada (Dock Minimalista h-14)
+          Reemplaza la antigua cabecera superior y el ticker separado
+      ───────────────────────────────────────────────────────────── */}
+      {!isReproductor && !uiPrefs.hideAll && (
+        <footer className="relative z-20 h-14 bg-zinc-950/95 backdrop-blur-md border-t border-zinc-800/80 px-6 flex items-center justify-between shadow-2xl shrink-0">
+          {/* Bloque Izquierdo: Identidad de Marca */}
+          {uiPrefs.showBrand && (
+            <div className="flex items-center gap-3 shrink-0 mr-4">
+              {tenant.logoUrl ? (
+                <img
+                  src={tenant.logoUrl}
+                  alt={tenant.businessName}
+                  className="w-8 h-8 rounded-lg object-contain bg-white/5 p-0.5 border border-white/10"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-500/30 flex items-center justify-center font-black text-amber-400 text-sm">
+                  {tenant.businessName.charAt(0)}
+                </div>
+              )}
+              <div className="leading-tight">
+                <span className="font-bold text-white text-sm tracking-tight block max-w-[200px] truncate">
+                  {tenant.businessName}
+                </span>
+                <span className="text-[10px] font-medium text-amber-400 tracking-wider uppercase block">
+                  {screen.screenName || 'Menú Digital'}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Bloque Central: Cintillo Ticker */}
+          {screen.tickerEnabled && uiPrefs.showTicker && screen.tickerText ? (
+            <div className="flex-1 overflow-hidden mx-4 py-1 px-3 rounded-full bg-zinc-900/60 border border-zinc-800/60 text-xs font-semibold text-amber-300">
+              <span className="animate-marquee inline-block whitespace-nowrap">
+                {screen.tickerText}
+              </span>
+            </div>
+          ) : (
+            <div className="flex-1" />
+          )}
+
+          {/* Bloque Derecho: Reloj Digital y Código QR */}
+          <div className="flex items-center gap-4 shrink-0 ml-4">
+            {uiPrefs.showClock && (
+              <div className="flex items-center gap-1.5 font-mono text-sm font-bold text-zinc-300">
+                <Clock className="w-3.5 h-3.5 text-amber-400" />
+                <span>{currentTime}</span>
+              </div>
+            )}
+
+            {screen.qrEnabled && uiPrefs.showQr && (
+              <div className="flex items-center gap-2.5 pl-3 border-l border-zinc-800">
+                <div className="text-right hidden sm:block">
+                  <p className="text-[9px] font-black uppercase text-amber-400 tracking-wider">Menú Celular</p>
+                  <p className="text-[10px] font-bold text-zinc-300">Escanea aquí</p>
+                </div>
+                <div className="p-1 bg-white rounded-lg shadow shrink-0">
+                  <QRCodeSVG value={qrUrl} size={36} level="M" />
+                </div>
+              </div>
+            )}
+          </div>
         </footer>
       )}
 
-      {/* CÓDIGO QR FLOTANTE EN ESQUINA INFERIOR DERECHA (Sin barra completa) */}
-      {screen.qrEnabled && (
+      {/* ─────────────────────────────────────────────────────────────
+          TOOLBAR FLOTANTE DE CONTROL RÁPIDO (Auto-ocultable tras 3.5s)
+          Permite activar Modo Cine (Ocultar Todo) o alternar elementos
+      ───────────────────────────────────────────────────────────── */}
+      {!isPreview && (
         <div
-          className={`absolute ${
-            screen.tickerEnabled ? 'bottom-12' : 'bottom-6'
-          } right-6 z-30 bg-zinc-950/85 backdrop-blur-md border border-white/10 rounded-3xl p-3 shadow-2xl flex items-center gap-3 animate-in fade-in zoom-in-95 duration-200 pointer-events-auto`}
+          className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-50 transition-all duration-300 pointer-events-auto ${
+            showControls ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4 pointer-events-none'
+          }`}
         >
-          <div className="text-right pl-1">
-            <p className="text-[11px] font-black uppercase text-amber-400 tracking-wider flex items-center justify-end gap-1">
-              <Smartphone className="w-3.5 h-3.5" /> Menú en Celular
-            </p>
-            <p className="text-xs font-black text-white leading-tight mt-0.5">Escanea con tu cámara</p>
-            <p className="text-[9px] text-zinc-400">Promociones al instante</p>
-          </div>
-          <div className="p-2 bg-white rounded-2xl shadow-lg shrink-0">
-            <QRCodeSVG value={qrUrl} size={76} level="M" />
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-900/90 backdrop-blur-xl border border-white/10 shadow-2xl text-xs text-zinc-300">
+            <button
+              onClick={() => togglePref('hideAll')}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium transition ${
+                uiPrefs.hideAll
+                  ? 'bg-amber-500 text-zinc-950 font-bold'
+                  : 'bg-white/5 hover:bg-white/10 text-zinc-300'
+              }`}
+              title="Modo Cine (Tecla H): Oculta todos los elementos y deja solo el contenido"
+            >
+              {uiPrefs.hideAll ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+              <span>{uiPrefs.hideAll ? 'Modo Cine ON' : 'Cine'}</span>
+            </button>
+
+            <span className="w-px h-3.5 bg-white/10" />
+
+            <button
+              onClick={() => togglePref('showBrand')}
+              className={`p-1.5 rounded-full transition ${
+                uiPrefs.showBrand ? 'text-white bg-white/10' : 'text-zinc-600 hover:text-zinc-400'
+              }`}
+              title="Mostrar/Ocultar Marca (Tecla B)"
+            >
+              <StoreIcon className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              onClick={() => togglePref('showClock')}
+              className={`p-1.5 rounded-full transition ${
+                uiPrefs.showClock ? 'text-amber-400 bg-amber-400/10' : 'text-zinc-600 hover:text-zinc-400'
+              }`}
+              title="Mostrar/Ocultar Reloj (Tecla C)"
+            >
+              <Clock className="w-3.5 h-3.5" />
+            </button>
+
+            {screen.qrEnabled && (
+              <button
+                onClick={() => togglePref('showQr')}
+                className={`p-1.5 rounded-full transition ${
+                  uiPrefs.showQr ? 'text-sky-400 bg-sky-400/10' : 'text-zinc-600 hover:text-zinc-400'
+                }`}
+                title="Mostrar/Ocultar QR (Tecla Q)"
+              >
+                <QrCode className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            {screen.tickerEnabled && (
+              <button
+                onClick={() => togglePref('showTicker')}
+                className={`px-2 py-1 rounded-full text-[10px] font-bold transition ${
+                  uiPrefs.showTicker ? 'text-amber-300 bg-amber-500/10' : 'text-zinc-600 hover:text-zinc-400'
+                }`}
+                title="Mostrar/Ocultar Cintillo (Tecla T)"
+              >
+                TICKER
+              </button>
+            )}
+
+            <span className="w-px h-3.5 bg-white/10" />
+
+            <button
+              onClick={toggleFullscreen}
+              className="p-1.5 rounded-full text-zinc-300 hover:text-white hover:bg-white/10 transition"
+              title="Pantalla Completa (Tecla F)"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
       )}

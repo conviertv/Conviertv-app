@@ -140,6 +140,28 @@ export async function updateTenant(
   return rows[0] ?? null;
 }
 
+/**
+ * Elimina permanentemente un tenant y todos sus datos asociados (cascada manual).
+ * Esta acción es irreversible — usar solo tras confirmación explícita del superadmin.
+ */
+export async function deleteTenant(id: string): Promise<void> {
+  // Eliminar en orden para respetar dependencias y foreign keys
+  // Usamos los nombres exactos definidos en schema.sql:
+  // qr_scan_events (si existe la tabla), mobile_promo_configs, promo_banners, products, categories, screens, tenants
+  try {
+    await queryDb('DELETE FROM qr_scan_events WHERE tenant_id = $1', [id]);
+  } catch {
+    // Si la tabla qr_scan_events no ha sido migrada aún, continuamos sin error
+  }
+  await queryDb('DELETE FROM mobile_promo_configs WHERE tenant_id = $1', [id]);
+  await queryDb('DELETE FROM promo_banners WHERE tenant_id = $1', [id]);
+  await queryDb('DELETE FROM products WHERE tenant_id = $1', [id]);
+  await queryDb('DELETE FROM categories WHERE tenant_id = $1', [id]);
+  await queryDb('DELETE FROM screens WHERE tenant_id = $1', [id]);
+  await queryDb('DELETE FROM tenants WHERE id = $1', [id]);
+}
+
+
 // ─── Screens ─────────────────────────────────────────────────────────────────
 
 export async function getScreensByTenant(tenantId: string): Promise<Screen[]> {

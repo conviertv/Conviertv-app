@@ -70,6 +70,23 @@ Next.js 16 + React 19 + PostgreSQL en producción sobre VPS Hostinger con Coolif
 
 ## 4. Cambios hechos
 
+- [2026-09-25] Purga Total de Datos Demo y Precargados (`src/lib/db/seed.sql`, `src/app/api/db/clean/route.ts`, `src/app/page.tsx`, `src/app/superadmin/page.tsx`):
+  - **Base de datos 100% limpia**: Se ejecutó la purga en cascada de todos los negocios, pantallas, productos, banners y eventos QR falsos (quedando en 0 registros en PostgreSQL).
+  - **Vaciado de `seed.sql`**: Se eliminaron todas las inserciones de prueba (`tacos-el-guero`, `burger-lab`, imágenes precargadas de Unsplash, métricas simuladas de escaneos y productos demo) para que ninguna inicialización futura vuelva a inyectar datos ficticios.
+  - **Eliminación de botones de restauración demo**: Se retiraron los accesos a "Restaurar Demo" en el panel de SuperAdmin y en la landing page para garantizar que el sistema opere exclusivamente con cuentas y datos reales.
+  - **Corrección de edición de PIN**: En el formulario de registro y creación de negocio se corrigió el `useEffect` para que el PIN pueda borrarse totalmente y el usuario teclee libremente su propio PIN sin que el sistema lo sobreescriba.
+
+- [2026-09-25] Responsive Multipantalla (Móvil, Tablet y PC) y Gestión Completa de Suscripciones en SuperAdmin (`src/app/superadmin/page.tsx`, `src/lib/types.ts`, `src/lib/license.ts`, `src/lib/db/queries.ts`, `src/app/api/tenants/[id]/route.ts`, `src/app/tv/[slug]/page.tsx`):
+  - **Diseño Adaptable Total**:
+    - **Header responsivo**: En móvil presenta botones compactos con acceso inmediato al botón "+ Nuevo" y toggle de tema; en tablet y desktop despliega la botonera completa con restauración demo y estado de BD.
+    - **Barra de filtros de estado**: Desplazamiento horizontal fluido sin saltos de línea molestos en smartphones (`overflow-x-auto min-w-max`) y ajuste adaptable en tablets/PC.
+    - **Tarjetas de clientes y accesos directos**: En móvil los accesos a TV, Admin y Menú QR se organizan en un grid de 3 columnas de fácil toque táctil; en pantallas grandes se alinean horizontalmente a la derecha.
+    - **Paneles de gestión y métricas**: Cuadrícula dinámica que conmuta de 1 columna (móvil) a 2 o 3 columnas (tablet/desktop) para fechas, escaneos QR, límites de contenido y cupos de banners.
+    - **Modales adaptados (Bottom Sheet en móvil / Centrados en desktop)**: En pantallas pequeñas se abren anclados a la parte inferior con bordes redondeados superiores y scroll vertical interno, evitando que el teclado virtual tape los botones.
+  - **Gestión Avanzada de Suscripciones**:
+    - Acciones directas por negocio: **Reactivar / Renovar (+365 días)**, **Pausar Suscripción** (para negocios que piden un tiempo, conservando sus datos y mostrando pantalla azul en la Smart TV) y **Eliminar Negocio** (para clientes inactivos tras 3 meses, con confirmación de doble paso: checkbox explícito de advertencia + escribir el nombre exacto del negocio).
+    - Endpoint API `DELETE /api/tenants/[id]` con borrado en cascada de eventos QR, popups, banners, productos, categorías y pantallas.
+
 - [2026-09-24] Sistema de Diseño Unificado, Subagente Especializado en UX y Asistente Guiado de TV (`DESIGN_SYSTEM.md`, `src/components/admin/TvSetupWizard.tsx`, `src/app/admin/[slug]/page.tsx`):
   - **Subagente `ux_design_system_agent` registrado**: Agente especializado para auditar interfaces, erradicar sobrecarga de texto/ruido cognitivo, garantizar consistencia dual estricta (Claro y Oscuro sin parches negros) y diseñar flujos interactivos paso a paso.
   - **Publicación de `DESIGN_SYSTEM.md`**: Manual oficial de principios de producto, tokens semánticos de color dual, reglas de contraste WCAG AA, componentes unificados y eliminación de degradados oscuros hardcodeados.
@@ -113,6 +130,17 @@ Next.js 16 + React 19 + PostgreSQL en producción sobre VPS Hostinger con Coolif
   - Generación de slug en tiempo real al escribir el nombre comercial, correo del propietario, WhatsApp/teléfono y PIN aleatorio editable de 6 dígitos.
   - Creación de cuenta 100% desde cero sin datos ni productos demo (`withDemoData: false`), con 3 pantallas asignadas y pop-up desactivado para que el usuario construya su catálogo con el onboarding.
   - Envío automático de correo de bienvenida con credenciales vía Resend y pantalla inmediata de éxito con accesos al panel (`/admin/[slug]`), TV (`/tv/[slug]`) y menú QR (`/m/[slug]`).
+- [2026-09-25] Módulo de Configuración & Logotipo Oficial en Panel Admin (`src/app/admin/[slug]/page.tsx`):
+  - Nueva pestaña "Configuración & Cuenta" junto a "Métricas", con acceso responsivo en desktop (Sidebar) y móvil (barra inferior de 6 accesos).
+  - Nombre del Negocio Protegido: campo de solo lectura con candado de seguridad, banner explicativo de protección de licencias y botón directo de correo (`mailto:`) con plantilla pre-llenada para solicitudes de Rebranding oficial o corrección ortográfica (no válido para cesión o traspaso).
+  - Gestor de Logotipo Oficial: zona drag-and-drop y selector de archivos PNG/WebP/SVG o URL directa, con recordatorio explícito de requisitos obligatorios (formato cuadrado 1:1, PNG con fondo transparente, nitidez $\ge 512$px), detector de dimensiones en vivo (con etiqueta `1:1 ✓`), previsualizador dual interactivo (Fondo TV vs Fondo Claro), y botones de guardado/eliminación.
+  - Proyección del Logotipo: se sincroniza en tiempo real en la base de datos (`logo_url`) y se refleja en el sidebar y cabecera del panel admin, en la barra superior de Smart TVs (`object-contain`) y en la portada del Catálogo QR móvil.
+  - Gestión de PIN de Administrador (mostrar/ocultar y cambio de 6 dígitos numéricos) y consulta de suscripción con capacidad autorizada en tiempo real.
+- [2026-09-25] Eliminación Total de Notificaciones Nativas del Navegador (`alert`, `confirm`, `prompt`) y Adaptabilidad Multi-Dispositivo:
+  - Eliminados todos los diálogos nativos del navegador (`alert()`, `confirm()`, `prompt()`) en toda la aplicación (`src/app/superadmin/page.tsx` y `src/app/admin/[slug]/page.tsx`).
+  - Implementado sistema de notificación Toast flotante adaptativo y responsivo (móvil, tablet, PC) con modo oscuro/claro, auto-cierre, botón de descarte y diseño armonizado con ConvierTV Design System.
+  - Reemplazado `confirm()` en liberación de paquetes de banners por modal [`ConfirmDialog.tsx`](file:///C:/Users/RECEPCION/Documents/EP/PantallaTV/src/components/admin/ConfirmDialog.tsx) con desglose de cupo actual y nuevo.
+  - Reemplazado `prompt()` en ajuste de cupo por modal dedicado con input numérico validado, selector táctil y mensajes de error en tiempo real.
 - [2026-09-23] Suite de Mejoras UX/UI en Panel Admin (`src/app/admin/[slug]/page.tsx` y `src/components/admin/`):
   - Reemplazo de `alert()` y `confirm()` nativos del navegador por el nuevo componente modal reutilizable [`ConfirmDialog.tsx`](file:///C:/Users/RECEPCION/Documents/EP/PantallaTV/src/components/admin/ConfirmDialog.tsx) con soporte para variantes de advertencia, peligro e información.
   - Implementación de [`ToggleSwitch.tsx`](file:///C:/Users/RECEPCION/Documents/EP/PantallaTV/src/components/admin/ToggleSwitch.tsx) animado para controles booleanos (código QR en TV, marquesina/ticker, pop-up de bienvenida y turnos de todo el día).
@@ -123,6 +151,33 @@ Next.js 16 + React 19 + PostgreSQL en producción sobre VPS Hostinger con Coolif
   - Loading state con spinner `Loader2` en cambio de plantillas y orientación de pantalla para evitar doble clic.
   - Reubicación de tarjeta promocional de TV adicional fuera del grid principal de pantallas activas.
   - Miniatura de código QR y botón "Bloquear Panel" integrados en el pie del sidebar en desktop.
+- [2026-09-25] Requisito Obligatorio de Categoría Previa para Creación de Productos (`src/app/admin/[slug]/page.tsx`, `src/app/api/products/route.ts`, `src/app/api/products/[id]/route.ts`):
+  - **Bloqueo a Nivel de Frontend**:
+    - Si el negocio no cuenta con categorías creadas (`categories.length === 0`), al pulsar cualquier botón de "+ Nuevo Producto" (encabezado desktop, cabecera móvil o lista de catálogo), el sistema intercepta la acción, muestra una notificación explicativa (`"Primero debes crear al menos una categoría o departamento antes de agregar productos."`) y abre automáticamente el modal de creación de categoría.
+    - En el modal de producto, si no hay categorías, el selector se sustituye por una alerta visual con botón directo para crear la primera categoría y el botón de envío se desactiva (`disabled`).
+    - En la vista vacía del catálogo, se presenta una tarjeta guiada "Paso 1: Crea tu primera categoría" con botón de acción destacado.
+  - **Validación Estricta en API Backend**:
+    - En `POST /api/products`, se valida que `categoryId` esté presente y que pertenezca efectivamente a una categoría registrada del `tenantId`. Si no hay categorías o el campo está vacío, retorna un error HTTP 400 descriptivo.
+    - En `PATCH /api/products/[id]`, se previene desasociar la categoría o asignar un valor en blanco.
+- [2026-09-25] Unificación del Enlace de Smart TV y Guardia de Vinculación (`src/app/admin/[slug]/page.tsx`, `src/app/tv/[slug]/page.tsx`):
+  - **Homologación de Enlaces "Abrir en TV"**: Se corrigió el botón de acceso rápido dentro de la cabecera de "Control de Pantalla". Anteriormente incluía `?screenId=${screen.id}` en la URL, lo que saltaba indebidamente la pantalla de vinculación sin requerir el código de emparejamiento. Ahora apunta a la ruta estándar `/tv/${slug}` al igual que el botón superior del encabezado, garantizando que si el dispositivo o pestaña no está vinculado, solicite obligatoriamente el código de 6 caracteres.
+  - **Protección de `screenId` en `src/app/tv/[slug]/page.tsx`**: Se restringió la omisión de la pantalla de vinculación (`PairingScreen`) exclusivamente a sesiones con `preview=true` (usado por los iframes internos del panel administrativo para vista previa a escala). En cualquier pestaña, navegador o Smart TV real, el flujo siempre exige la vinculación previa por código o persistencia en `localStorage`.
+  - **Eliminación de Tarjeta Duplicada**: Se depuró un bloque duplicado de vista previa en vivo en la pestaña de Smart TVs.
+- [2026-09-25] Rediseño UX/UI Móvil y Arquitectura de Información del Panel Admin (`src/app/admin/[slug]/page.tsx`, `DESIGN_SYSTEM.md`):
+  - **Auditoría e Implementación con Subagente UX/UI**: Se resolvió la sobrecarga cognitiva en la pestaña de pantallas ("TVs") mediante la aplicación de las leyes de Miller y Hick, reorganizando la interfaz para uso intensivo en smartphones sin sacrificar ergonomía en tablet ni PC.
+  - **Navegación Simplificada de 5 Módulos Principales**:
+    - Se compactaron los módulos a 5 destinos claros: `Catálogo` (Productos & Departamentos), `Smart TVs` (Pantallas), `Marketing` (Banners publicitarios y Pop-up / Menú QR unificados), `Métricas` (Analítica de escaneos y KPIs) y `Configuración` (Identidad y suscripción).
+    - La barra de navegación inferior móvil (`lg:hidden`) ahora muestra 5 botones perfectamente proporcionados y sin desbordes.
+  - **Device Pill Bar (Barra de Dispositivos Compacta)**:
+    - Se eliminaron las 3 gigantescas tarjetas verticales apiladas de pantallas de TV que forzaban scroll excesivo.
+    - Se sustituyeron por una barra horizontal ergonómica (`Device Pill Bar`) con desplazamiento táctil fluido (`overflow-x-auto min-w-max`), badges de estado en vivo (En Línea / Pendiente), orientación (16:9 / 9:16) y botón rápido para agregar pantallas.
+  - **Progressive Disclosure para la Smart TV Seleccionada**:
+    - Los controles de la pantalla activa se segmentaron en 2 sub-pestañas:
+      1. `[ 🎨 Contenido a Proyectar ]`: Enfocada en la operación diaria del negocio (selector estilizado de 4 plantillas compactas, departamento/promociones asignadas, cintillo Ticker, selector de video directo y código QR flotante).
+      2. `[ ⚙️ Dispositivo & Red ]`: Enfocada en soporte y hardware (código de emparejamiento con copiado en 1 clic, botón de abrir en navegador, toggle de orientación horizontal/vertical, renombrado y desvinculación segura).
+  - **Integridad Técnica**: Se mantuvieron intactos el 100% de los handlers, llamadas a API, estados de React y procesos en segundo plano. Cero errores de TypeScript (`npx tsc --noEmit`).
+- [2026-09-25] Botón para Pegar Código de Emparejamiento en `src/app/tv/[slug]/page.tsx`: Se añadió la función y el botón interactivo de pegado rápido desde el portapapeles (`navigator.clipboard.readText()`) en la pantalla de vinculación de Smart TV (`PairingScreen`). Ahora el usuario, tras copiar el código con 1 clic en el panel de administración, puede hacer clic en el botón de pegar (icono en el campo de texto y botón con texto aclaratorio) para rellenar automáticamente el código sin tener que teclearlo manualmente.
+- [2026-09-25] Ajuste en Plantilla "Reproductor & Live" y Desactivación de Rotación: En `src/app/admin/[slug]/page.tsx` se adaptó la configuración de la pantalla para ocultar el selector de tiempo de rotación cuando la plantilla activa es "Reproductor", mostrando un aviso indicando que la rotación no aplica debido a que reproduce de forma continua un video (hasta 1 min en bucle) o enlace web. En `src/app/tv/[slug]/page.tsx` se eliminaron los ciclos de Picture-in-Picture (PiP) e interrupciones de rotación de productos, permitiendo que la plantilla "Reproductor" reproduzca a pantalla completa tanto videos subidos directamente desde el dispositivo como transmisiones de YouTube / enlaces web.
 - [2026-09-22] Corrección de Error SQL en Vinculación de Pantallas en `src/app/api/screens/activate/route.ts` y `src/lib/db/queries.ts`: Solucionado el error `"Syntax error at or near 'FROM'"` al emparejar una Smart TV. La constante local `SCREEN_COLS` incluía la cláusula `FROM screens` al final y se concatenaba directamente tras `RETURNING`, generando un query inválido (`UPDATE screens ... RETURNING ... FROM screens`). Se exportó `SCREEN_SELECT_COLS` centralizado desde `src/lib/db/queries.ts` con todas las columnas estándar de pantalla (incluyendo fusión y categoría asignada) y se corrigió la consulta `UPDATE screens ... RETURNING` y `SELECT ... JOIN tenants`.
 - [2026-09-22] Ocultación Automática y Persistente del Onboarding en `src/app/admin/[slug]/page.tsx`: Corregido el bloque de progreso de "Primeros pasos". Si el usuario ya completó las 3 tareas básicas (categoría creada, producto creado y pantalla emparejada), el bloque no se renderiza (`allDone === true` retorna `null`) y se persiste de forma permanente en `localStorage` (`onboarding-completed-${tenantId}`) para que no vuelva a aparecer en futuras sesiones. Igualmente, si el usuario descarta manualmente el bloque con la "X", se guarda en `localStorage` además de `sessionStorage`.
 - [2026-09-22] Corrección de Suspensión de Promesas No Cacheadas en Turbopack (Next.js 16.3.4):

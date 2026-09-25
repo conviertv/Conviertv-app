@@ -271,7 +271,7 @@ html.light .admin-theme .fixed.inset-0 .bg-\[\#181a24\],
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25) !important;
 }
 
-/* Excepciones de botones de acción primarios (mantener colores vivos) */
+/* Excepciones de botones de acción primarios (mantener colores vivos y contraste) */
 html.light .admin-theme .bg-amber-500,
 [data-theme="light"] .admin-theme .bg-amber-500 {
   background-color: #f59e0b !important;
@@ -279,14 +279,33 @@ html.light .admin-theme .bg-amber-500,
 }
 
 html.light .admin-theme .bg-emerald-600,
-[data-theme="light"] .admin-theme .bg-emerald-600 {
+html.light .admin-theme .bg-emerald-500,
+[data-theme="light"] .admin-theme .bg-emerald-600,
+[data-theme="light"] .admin-theme .bg-emerald-500 {
   background-color: #059669 !important;
   color: #ffffff !important;
 }
 
 html.light .admin-theme .bg-rose-500,
-[data-theme="light"] .admin-theme .bg-rose-500 {
+html.light .admin-theme .bg-rose-600,
+[data-theme="light"] .admin-theme .bg-rose-500,
+[data-theme="light"] .admin-theme .bg-rose-600 {
   background-color: #ef4444 !important;
+  color: #ffffff !important;
+}
+
+html.light .admin-theme .bg-sky-600,
+html.light .admin-theme .bg-sky-500,
+[data-theme="light"] .admin-theme .bg-sky-600,
+[data-theme="light"] .admin-theme .bg-sky-500 {
+  background-color: #0284c7 !important;
+  color: #ffffff !important;
+}
+
+html.light .admin-theme .bg-slate-900,
+html.light .admin-theme .bg-slate-800,
+[data-theme="light"] .admin-theme .bg-slate-900,
+[data-theme="light"] .admin-theme .bg-slate-800 {
   color: #ffffff !important;
 }
 

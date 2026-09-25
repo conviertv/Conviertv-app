@@ -120,7 +120,7 @@ export default function ClientMenuPage() {
               <img
                 src={tenant.logoUrl}
                 alt={tenant.businessName}
-                className="w-14 h-14 rounded-2xl object-cover border border-slate-200 dark:border-zinc-700 shadow-sm flex-shrink-0"
+                className="w-14 h-14 rounded-2xl object-contain p-1 bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 shadow-sm flex-shrink-0"
               />
             ) : (
               <div className="w-14 h-14 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-500 font-black text-2xl flex-shrink-0">

@@ -22,6 +22,7 @@ interface MediaUploadProps {
   helpText?: string;
   disabled?: boolean;
   required?: boolean;
+  allowUrl?: boolean;
 }
 
 export function MediaUpload({
@@ -33,8 +34,11 @@ export function MediaUpload({
   helpText,
   disabled = false,
   required = false,
+  allowUrl = false,
 }: MediaUploadProps) {
-  const [activeMode, setActiveMode] = useState<'upload' | 'url'>(value && value.startsWith('http') && !value.includes('/uploads/') ? 'url' : 'upload');
+  const [activeMode, setActiveMode] = useState<'upload' | 'url'>(
+    allowUrl && value && value.startsWith('http') && !value.includes('/uploads/') ? 'url' : 'upload'
+  );
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -113,37 +117,39 @@ export function MediaUpload({
           </label>
         )}
 
-        {/* Selector de modo: Subir desde dispositivo vs Ingresar link */}
-        <div className="flex bg-slate-100 dark:bg-zinc-800/80 p-0.5 rounded-xl border border-slate-200 dark:border-zinc-700/60 text-[11px] font-semibold">
-          <button
-            type="button"
-            onClick={() => setActiveMode('upload')}
-            className={`px-2.5 py-1 rounded-lg transition flex items-center gap-1 ${
-              activeMode === 'upload'
-                ? 'bg-white dark:bg-zinc-900 text-slate-900 dark:text-white shadow-sm font-bold'
-                : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <UploadCloud className="w-3 h-3 text-amber-500" />
-            <span>Subir archivo</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveMode('url')}
-            className={`px-2.5 py-1 rounded-lg transition flex items-center gap-1 ${
-              activeMode === 'url'
-                ? 'bg-white dark:bg-zinc-900 text-slate-900 dark:text-white shadow-sm font-bold'
-                : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <LinkIcon className="w-3 h-3 text-amber-500" />
-            <span>URL web</span>
-          </button>
-        </div>
+        {/* Selector de modo: Subir desde dispositivo vs Ingresar link (solo si allowUrl está activo) */}
+        {allowUrl && (
+          <div className="flex bg-slate-100 dark:bg-zinc-800/80 p-0.5 rounded-xl border border-slate-200 dark:border-zinc-700/60 text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => setActiveMode('upload')}
+              className={`px-2.5 py-1 rounded-lg transition flex items-center gap-1 ${
+                activeMode === 'upload'
+                  ? 'bg-white dark:bg-zinc-900 text-slate-900 dark:text-white shadow-sm font-bold'
+                  : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <UploadCloud className="w-3 h-3 text-amber-500" />
+              <span>Subir archivo</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveMode('url')}
+              className={`px-2.5 py-1 rounded-lg transition flex items-center gap-1 ${
+                activeMode === 'url'
+                  ? 'bg-white dark:bg-zinc-900 text-slate-900 dark:text-white shadow-sm font-bold'
+                  : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <LinkIcon className="w-3 h-3 text-amber-500" />
+              <span>URL web</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* MODO 1: SUBIDA DESDE DISPOSITIVO (CELULAR, COMPUTADORA, TABLET) */}
-      {activeMode === 'upload' && (
+      {(!allowUrl || activeMode === 'upload') && (
         <div>
           <input
             type="file"
@@ -244,8 +250,8 @@ export function MediaUpload({
         </div>
       )}
 
-      {/* MODO 2: ENLACE / URL WEB EXTERNA */}
-      {activeMode === 'url' && (
+      {/* MODO 2: ENLACE / URL WEB EXTERNA (SOLO SI ALLOWURL ESTÁ ACTIVO) */}
+      {allowUrl && activeMode === 'url' && (
         <div className="space-y-1.5">
           <div className="relative">
             <LinkIcon className="w-4 h-4 absolute left-3 top-3 text-slate-400 dark:text-zinc-500" />

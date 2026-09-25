@@ -5,15 +5,16 @@ import { Tenant, LicenseStatus } from './types';
 
 export interface LicenseStatusInfo {
   isExpired: boolean;
+  isPaused: boolean;
   status: LicenseStatus;
   expiresAt: string;
   daysRemaining: number;
-  reason?: 'trial_ended' | 'license_expired' | 'manual_expired';
+  reason?: 'trial_ended' | 'license_expired' | 'manual_expired' | 'manual_paused';
   humanStatus: string;
 }
 
 /**
- * Evalúa si la licencia de un tenant está vencida según su estado actual,
+ * Evalúa si la licencia de un tenant está vencida o pausada según su estado actual,
  * fecha de prueba (trialEndsAt) y fecha de expiración (licenseExpiresAt).
  */
 export function checkTenantLicense(tenant: {
@@ -23,12 +24,27 @@ export function checkTenantLicense(tenant: {
 }): LicenseStatusInfo {
   const now = new Date();
 
+  // 0. Estado 'paused' — congelado voluntariamente por el superadmin
+  if (tenant.licenseStatus === 'paused') {
+    const exp = tenant.licenseExpiresAt || tenant.trialEndsAt;
+    return {
+      isExpired: false,
+      isPaused: true,
+      status: 'paused',
+      expiresAt: exp,
+      daysRemaining: 0,
+      reason: 'manual_paused',
+      humanStatus: 'Suscripción Pausada',
+    };
+  }
+
   // 1. Estado explícito 'expired'
   if (tenant.licenseStatus === 'expired') {
     const exp = tenant.licenseExpiresAt || tenant.trialEndsAt;
     const diffDays = Math.ceil((new Date(exp).getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
     return {
       isExpired: true,
+      isPaused: false,
       status: 'expired',
       expiresAt: exp,
       daysRemaining: Math.min(0, diffDays),
@@ -45,6 +61,7 @@ export function checkTenantLicense(tenant: {
     if (trialEnd < now) {
       return {
         isExpired: true,
+        isPaused: false,
         status: 'expired',
         expiresAt: tenant.trialEndsAt,
         daysRemaining: Math.min(0, diffDays),
@@ -55,6 +72,7 @@ export function checkTenantLicense(tenant: {
 
     return {
       isExpired: false,
+      isPaused: false,
       status: 'trial',
       expiresAt: tenant.trialEndsAt,
       daysRemaining: Math.max(0, diffDays),
@@ -70,6 +88,7 @@ export function checkTenantLicense(tenant: {
     if (expDate < now) {
       return {
         isExpired: true,
+        isPaused: false,
         status: 'expired',
         expiresAt: tenant.licenseExpiresAt,
         daysRemaining: Math.min(0, diffDays),
@@ -80,6 +99,7 @@ export function checkTenantLicense(tenant: {
 
     return {
       isExpired: false,
+      isPaused: false,
       status: 'active',
       expiresAt: tenant.licenseExpiresAt,
       daysRemaining: Math.max(0, diffDays),
@@ -90,6 +110,7 @@ export function checkTenantLicense(tenant: {
   // Activa sin fecha explícita
   return {
     isExpired: false,
+    isPaused: false,
     status: 'active',
     expiresAt: tenant.trialEndsAt,
     daysRemaining: 365,

@@ -25,6 +25,14 @@ export async function PATCH(
   try {
     const { id } = await params;
     const body = await req.json();
+    if (body.categoryId !== undefined) {
+      if (!body.categoryId || typeof body.categoryId !== 'string' || !body.categoryId.trim()) {
+        return NextResponse.json(
+          { error: 'El producto debe tener asignada una categoría válida. No puede dejarse vacía.' },
+          { status: 400 }
+        );
+      }
+    }
     const product = await updateProduct(id, { ...body, updatedAt: new Date().toISOString() });
     if (!product) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     return NextResponse.json(product);

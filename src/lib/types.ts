@@ -1,4 +1,4 @@
-export type LicenseStatus = 'trial' | 'active' | 'expired';
+export type LicenseStatus = 'trial' | 'active' | 'expired' | 'paused';
 
 export type DisplayMode = 'super' | 'banners' | 'cadena' | 'reproductor';
 

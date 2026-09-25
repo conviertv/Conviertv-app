@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from 'next/server';
-import { getTenantById, updateTenant } from '@/lib/db/queries';
+import { getTenantById, updateTenant, deleteTenant } from '@/lib/db/queries';
 import { checkTenantLicense } from '@/lib/license';
 
 export async function GET(
@@ -40,5 +40,22 @@ export async function PATCH(
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+export async function DELETE(
+  _req: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    const { id } = await params;
+    const tenant = await getTenantById(id);
+    if (!tenant) return NextResponse.json({ error: 'Negocio no encontrado' }, { status: 404 });
+    await deleteTenant(id);
+    return NextResponse.json({ success: true, message: 'Negocio eliminado correctamente' }, { status: 200 });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error('Error al eliminar tenant:', err);
+    return NextResponse.json({ error: `Error en base de datos: ${message}` }, { status: 500 });
   }
 }

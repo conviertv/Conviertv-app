@@ -63,32 +63,32 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+      className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150"
       onClick={(e) => {
         if (e.target === e.currentTarget) onCancel?.();
       }}
     >
-      <div className="bg-[#181a24] border border-white/[0.1] rounded-3xl p-6 max-w-sm w-full shadow-2xl text-center space-y-4 animate-in fade-in zoom-in-95 duration-150">
+      <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 max-w-sm w-full shadow-2xl text-center space-y-4 animate-in zoom-in-95 duration-150 max-h-[92vh] overflow-y-auto">
         {/* Ícono */}
         <div
-          className={`w-12 h-12 rounded-2xl ${s.iconBg} border ${s.iconBorder} ${s.iconText} flex items-center justify-center mx-auto`}
+          className={`w-12 h-12 rounded-2xl ${s.iconBg} border ${s.iconBorder} ${s.iconText} flex items-center justify-center mx-auto shrink-0`}
         >
           {icon ?? defaultIcon}
         </div>
 
         {/* Texto */}
         <div>
-          <h3 className="text-base font-black text-white">{title}</h3>
-          <div className="text-xs text-zinc-400 mt-1 leading-relaxed">{description}</div>
+          <h3 className="text-base font-black text-slate-900 dark:text-white">{title}</h3>
+          <div className="text-xs text-slate-600 dark:text-zinc-400 mt-1.5 leading-relaxed">{description}</div>
         </div>
 
         {/* Botones */}
-        <div className="flex gap-2.5">
+        <div className="flex gap-2.5 pt-1">
           {onCancel && (
             <button
               type="button"
               onClick={onCancel}
-              className="flex-1 py-2.5 rounded-2xl bg-white/[0.08] hover:bg-white/[0.14] text-zinc-300 font-bold text-xs transition active:scale-95"
+              className="flex-1 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 font-bold text-xs transition active:scale-95 border border-slate-200/80 dark:border-transparent"
             >
               {cancelLabel}
             </button>

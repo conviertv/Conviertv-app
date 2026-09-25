@@ -58,6 +58,12 @@ import {
   Award,
   Calendar,
   Zap,
+  Settings,
+  ShieldCheck,
+  EyeOff,
+  Mail,
+  UploadCloud,
+  Info,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -607,7 +613,23 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
   // Métricas — historial de escaneos QR por día
   const [dailyQrScans, setDailyQrScans] = useState<{ date: string; count: number }[]>([]);
 
-  const [activeTab, setActiveTab] = useState<'products' | 'screens' | 'banners' | 'mobile' | 'stats'>('products');
+  type AdminTab = 'products' | 'screens' | 'marketing' | 'banners' | 'mobile' | 'stats' | 'settings';
+  const [activeTab, setActiveTab] = useState<AdminTab>('products');
+  const [screenSubTab, setScreenSubTab] = useState<'content' | 'hardware'>('content');
+  const [marketingSubTab, setMarketingSubTab] = useState<'banners' | 'mobile'>('banners');
+
+  // Configuración & Logotipo
+  const [logoInput, setLogoInput] = useState('');
+  const [logoPreviewTheme, setLogoPreviewTheme] = useState<'dark' | 'light'>('dark');
+  const [isSavingLogo, setIsSavingLogo] = useState(false);
+  const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const [logoUploadError, setLogoUploadError] = useState<string | null>(null);
+  const [logoDimensions, setLogoDimensions] = useState<{ width: number; height: number; isSquare: boolean } | null>(null);
+  const [showAdminPin, setShowAdminPin] = useState(false);
+  const [newPinInput, setNewPinInput] = useState('');
+  const [isChangingPin, setIsChangingPin] = useState(false);
+  const [pinChangeOpen, setPinChangeOpen] = useState(false);
+  const [pinError, setPinError] = useState('');
 
   // Filtros de productos
   const [productSearch, setProductSearch] = useState('');
@@ -877,6 +899,11 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
   // Manejadores de Producto
   const handleOpenProductModal = (product?: Product) => {
     if (!checkLicenseGuard()) return;
+    if (!product && categories.length === 0) {
+      triggerFeedback('Primero debes crear al menos una categoría o departamento antes de agregar productos.', 'error');
+      handleOpenCategoryModal();
+      return;
+    }
     if (product) {
       setEditingProduct(product);
       setProdForm({
@@ -913,6 +940,17 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
     e.preventDefault();
     if (!checkLicenseGuard()) return;
     if (!currentTenant) return;
+    if (categories.length === 0) {
+      triggerFeedback('No puedes ingresar un producto sin haber creado antes una categoría.', 'error');
+      setProductModalOpen(false);
+      handleOpenCategoryModal();
+      return;
+    }
+    const targetCatId = prodForm.categoryId || categories[0]?.id;
+    if (!targetCatId) {
+      triggerFeedback('Debes asignar una categoría válida al producto.', 'error');
+      return;
+    }
     const priceNum = parseFloat(prodForm.price);
     if (!prodForm.name || isNaN(priceNum)) {
       triggerFeedback('Por favor indica un nombre y un precio válido.', 'error');
@@ -921,12 +959,12 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
     const origPriceNum = prodForm.originalPrice ? parseFloat(prodForm.originalPrice) : undefined;
 
     if (editingProduct) {
-      await fetch(`/api/products/${editingProduct.id}`, {
+      const res = await fetch(`/api/products/${editingProduct.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: prodForm.name.trim(),
-          categoryId: prodForm.categoryId,
+          categoryId: targetCatId,
           price: priceNum,
           originalPrice: origPriceNum,
           badge: prodForm.badge.trim() || undefined,
@@ -937,14 +975,20 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
           isMonthlyPromo: prodForm.isMonthlyPromo,
         }),
       });
-      triggerFeedback('Producto actualizado correctamente');
+      if (res.ok) {
+        triggerFeedback('Producto actualizado correctamente');
+      } else {
+        const data = await res.json().catch(() => ({}));
+        triggerFeedback(data.error || 'Error al actualizar producto', 'error');
+        return;
+      }
     } else {
-      await fetch('/api/products', {
+      const res = await fetch('/api/products', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           tenantId: currentTenant.id,
-          categoryId: prodForm.categoryId || categories[0]?.id,
+          categoryId: targetCatId,
           name: prodForm.name.trim(),
           description: prodForm.description.trim(),
           price: priceNum,
@@ -957,7 +1001,13 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
           sortOrder: products.length + 1,
         }),
       });
-      triggerFeedback('Producto agregado al catálogo');
+      if (res.ok) {
+        triggerFeedback('Producto agregado al catálogo');
+      } else {
+        const data = await res.json().catch(() => ({}));
+        triggerFeedback(data.error || 'Error al agregar producto', 'error');
+        return;
+      }
     }
     await loadData();
     setProductModalOpen(false);
@@ -1208,10 +1258,10 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
         triggerFeedback(`¡${selectedScreensToFuse.length} pantallas fusionadas exitosamente!`);
       } else {
         const data = await res.json();
-        alert(data.error || 'No se pudo fusionar pantallas');
+        triggerFeedback(data.error || 'No se pudo fusionar pantallas', 'error');
       }
     } catch {
-      alert('Error de conexión al fusionar pantallas');
+      triggerFeedback('Error de conexión al fusionar pantallas', 'error');
     }
   };
 
@@ -1363,6 +1413,121 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
     triggerFeedback('Popup del menú móvil guardado');
   };
 
+  // ── Handlers de Configuración y Logotipo ────────────────────────────────────
+
+  useEffect(() => {
+    if (!logoInput.trim()) {
+      setLogoDimensions(null);
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      const isSquare = Math.abs(img.naturalWidth - img.naturalHeight) <= Math.max(img.naturalWidth, img.naturalHeight) * 0.05;
+      setLogoDimensions({ width: img.naturalWidth, height: img.naturalHeight, isSquare });
+    };
+    img.onerror = () => {
+      setLogoDimensions(null);
+    };
+    img.src = logoInput.trim();
+  }, [logoInput]);
+
+  const handleLogoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setLogoUploadError(null);
+    setIsUploadingLogo(true);
+
+    try {
+      const isPng = file.type === 'image/png' || file.name.toLowerCase().endsWith('.png');
+      if (!isPng) {
+        setLogoUploadError('Aviso: Has seleccionado un archivo que no es PNG. Te recomendamos formato PNG con fondo transparente en proporción 1:1 para evitar parches blancos en tus Smart TVs.');
+      }
+
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('folder', 'pantalla-tv/logos');
+
+      const res = await fetch('/api/upload', {
+        method: 'POST',
+        body: formData,
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Error al subir la imagen');
+
+      setLogoInput(data.url);
+      triggerFeedback('Imagen cargada. Revisa la previsualización y haz clic en "Guardar Logotipo".', 'success');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setLogoUploadError(msg || 'Error al subir el archivo');
+    } finally {
+      setIsUploadingLogo(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSaveLogo = async (newUrl?: string) => {
+    if (!checkLicenseGuard()) return;
+    if (!currentTenant) return;
+    const urlToSave = newUrl !== undefined ? newUrl : logoInput.trim();
+    setIsSavingLogo(true);
+    try {
+      const res = await fetch(`/api/tenants/${currentTenant.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ logoUrl: urlToSave || null }),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setTenants([updated]);
+        setLogoInput(updated.logoUrl || '');
+        triggerFeedback(
+          urlToSave ? '¡Logotipo oficial guardado con éxito!' : 'Logotipo eliminado correctamente',
+          'success'
+        );
+      } else {
+        const err = await res.json().catch(() => ({}));
+        triggerFeedback(err.error || 'Error al guardar el logotipo', 'error');
+      }
+    } catch {
+      triggerFeedback('Error de conexión al guardar el logotipo', 'error');
+    } finally {
+      setIsSavingLogo(false);
+    }
+  };
+
+  const handleUpdatePin = async () => {
+    if (!checkLicenseGuard()) return;
+    if (!currentTenant) return;
+    if (!/^\d{6}$/.test(newPinInput.trim())) {
+      setPinError('El PIN debe componerse exactamente de 6 dígitos numéricos.');
+      return;
+    }
+    setIsChangingPin(true);
+    setPinError('');
+    try {
+      const res = await fetch(`/api/tenants/${currentTenant.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ adminPin: newPinInput.trim() }),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setTenants([updated]);
+        setPinChangeOpen(false);
+        setNewPinInput('');
+        triggerFeedback('PIN de administrador actualizado correctamente', 'success');
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setPinError(err.error || 'Error al actualizar el PIN');
+      }
+    } catch {
+      setPinError('Error de conexión con el servidor');
+    } finally {
+      setIsChangingPin(false);
+    }
+  };
+
   const filteredProducts = products.filter((p) => {
     const matchesCat = selectedCatFilter === 'all' || p.categoryId === selectedCatFilter;
     const q = productSearch.toLowerCase();
@@ -1421,7 +1586,7 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
 
   // Lista estructurada de módulos para Sidebar (Desktop) y Barra de Navegación (Mobile)
   const navItems: {
-    id: 'products' | 'screens' | 'banners' | 'mobile' | 'stats';
+    id: AdminTab;
     label: string;
     shortLabel: string;
     description: string;
@@ -1439,9 +1604,9 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
     },
     {
       id: 'screens',
-      label: 'Smart TVs',
+      label: 'Smart TVs & Pantallas',
       shortLabel: 'TVs',
-      description: 'Administra pantallas independientes o sincronizadas',
+      description: 'Control visual de pantallas, plantillas y sincronización',
       icon: Tv,
       badge: screens.length,
       badgeColor: screens.some((s) => s.isPaired)
@@ -1449,36 +1614,39 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
         : undefined,
     },
     {
-      id: 'banners',
-      label: 'Banners Promocionales',
-      shortLabel: 'Banners',
-      description: 'Anuncios visuales y spots a pantalla completa para tus pantallas',
-      icon: ImageIcon,
+      id: 'marketing',
+      label: 'Marketing & Promociones',
+      shortLabel: 'Marketing',
+      description: 'Banners publicitarios de TV y catálogo emergente para clientes móviles',
+      icon: Sparkles,
       badge: banners.length,
     },
     {
-      id: 'mobile',
-      label: 'Catálogo QR Móvil',
-      shortLabel: 'Catálogo QR',
-      description: 'Configura el catálogo digital y popup emergente para clientes',
-      icon: Smartphone,
-    },
-    {
       id: 'stats',
-      label: 'Métricas & Stats',
+      label: 'Métricas & Estadísticas',
       shortLabel: 'Métricas',
       description: 'Historial de escaneos de los últimos 30 días y productos más vistos',
       icon: BarChart3,
     },
+    {
+      id: 'settings',
+      label: 'Configuración & Cuenta',
+      shortLabel: 'Ajustes',
+      description: 'Identidad de marca, logotipo oficial, credenciales y suscripción',
+      icon: Settings,
+    },
   ];
 
-  const activeNavItem = navItems.find((item) => item.id === activeTab) || navItems[0];
+  const activeNavItem = navItems.find((item) => {
+    if (activeTab === 'banners' || activeTab === 'mobile') return item.id === 'marketing';
+    return item.id === activeTab;
+  }) || navItems[0];
 
   return (
     <div className="admin-theme min-h-screen bg-[#0e1015] text-zinc-100 font-sans pb-28 lg:pb-0 selection:bg-amber-500 selection:text-zinc-950 transition-colors duration-200 flex flex-col lg:flex-row">
       {/* TOAST DE FEEDBACK MODERNO */}
       {feedbackMsg && (
-        <div className={`fixed top-5 right-5 z-50 flex items-center gap-3 backdrop-blur-xl border text-white px-4 py-3 rounded-2xl shadow-2xl shadow-black/40 transition-all duration-300 animate-in slide-in-from-top-3 fade-in ${
+        <div className={`fixed top-5 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-md z-50 flex items-center gap-3 backdrop-blur-xl border text-white px-4 py-3 rounded-2xl shadow-2xl shadow-black/40 transition-all duration-300 animate-in slide-in-from-top-3 fade-in ${
           feedbackMsg.type === 'error'
             ? 'bg-rose-950/95 border-rose-500/40'
             : 'bg-zinc-900/95 dark:bg-[#181a24]/95 border-emerald-500/40'
@@ -1516,8 +1684,12 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
           {/* Tarjeta del negocio actual */}
           <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06] space-y-2">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center text-amber-400 shrink-0">
-                <StoreIcon className="w-4 h-4" />
+              <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center text-amber-400 shrink-0 overflow-hidden">
+                {currentTenant.logoUrl ? (
+                  <img src={currentTenant.logoUrl} alt={currentTenant.businessName} className="w-full h-full object-contain p-0.5" />
+                ) : (
+                  <StoreIcon className="w-4 h-4" />
+                )}
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-black text-white truncate" title={currentTenant.businessName}>
@@ -1561,7 +1733,7 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
           <p className="px-3 pb-2 text-[10px] font-black uppercase tracking-wider text-zinc-500">Módulos</p>
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive = activeTab === item.id;
+            const isActive = activeTab === item.id || ((activeTab === 'banners' || activeTab === 'mobile') && item.id === 'marketing');
             return (
               <button
                 key={item.id}
@@ -1666,8 +1838,12 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
         {/* HEADER SUPERIOR EN MÓVIL */}
         <header className="sticky top-0 z-30 lg:hidden bg-[#14161f]/95 backdrop-blur-xl border-b border-white/[0.08] px-4 py-3 shadow-md flex items-center justify-between transition-colors duration-200">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-500 flex-shrink-0">
-              <StoreIcon className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-500 flex-shrink-0 overflow-hidden">
+              {currentTenant.logoUrl ? (
+                <img src={currentTenant.logoUrl} alt={currentTenant.businessName} className="w-full h-full object-contain p-0.5" />
+              ) : (
+                <StoreIcon className="w-5 h-5" />
+              )}
             </div>
             <div className="min-w-0">
               <h1 className="text-sm font-black text-white leading-tight truncate">
@@ -1753,29 +1929,33 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
               </div>
             )}
 
-            {activeTab === 'banners' && (
+            {(activeTab === 'marketing' || activeTab === 'banners' || activeTab === 'mobile') && (
               <div className="flex items-center gap-2">
                 <span className="text-xs text-zinc-400 px-3 py-1.5 rounded-xl bg-white/[0.06] border border-white/[0.08]">
                   Cupo de Banners: <strong className="text-amber-400 font-mono font-black">{banners.length}</strong> / <span className="font-mono">{currentTenant.maxBanners}</span>
                 </span>
+                <Link
+                  href={`/m/${currentTenant.slug}`}
+                  target="_blank"
+                  className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black shadow-lg shadow-amber-500/20 transition flex items-center gap-1.5 active:scale-95"
+                >
+                  <Smartphone className="w-4 h-4" /> Probar Menú QR
+                  <ExternalLink className="w-3 h-3" />
+                </Link>
               </div>
-            )}
-
-            {activeTab === 'mobile' && (
-              <Link
-                href={`/m/${currentTenant.slug}`}
-                target="_blank"
-                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black shadow-lg shadow-amber-500/20 transition flex items-center gap-1.5 active:scale-95"
-              >
-                <Smartphone className="w-4 h-4" /> Probar Menú Móvil
-                <ExternalLink className="w-3 h-3" />
-              </Link>
             )}
 
             {activeTab === 'stats' && (
               <span className="text-xs font-mono px-3 py-1.5 rounded-xl bg-white/[0.06] text-zinc-300 border border-white/[0.08] flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5 text-amber-400" />
                 Últimos 30 días
+              </span>
+            )}
+
+            {activeTab === 'settings' && (
+              <span className="text-xs font-mono px-3 py-1.5 rounded-xl bg-white/[0.06] text-zinc-300 border border-white/[0.08] flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                Configuración del Negocio
               </span>
             )}
 
@@ -2401,12 +2581,30 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
             </DndContext>
 
             {filteredProducts.length === 0 && (
-              <div className="col-span-full text-center py-12 bg-[#181a24] rounded-3xl border border-white/[0.08] space-y-2">
-                <Package className="w-8 h-8 text-zinc-600 mx-auto" />
-                <p className="text-sm font-bold text-zinc-300">No se encontraron productos</p>
-                <p className="text-xs text-zinc-500 max-w-sm mx-auto">
-                  Prueba cambiando los términos de búsqueda o los filtros de estado y categoría.
-                </p>
+              <div className="col-span-full text-center py-12 bg-[#181a24] rounded-3xl border border-white/[0.08] space-y-3 p-6">
+                <Package className="w-10 h-10 text-zinc-600 mx-auto" />
+                {categories.length === 0 ? (
+                  <div className="space-y-3 max-w-md mx-auto">
+                    <p className="text-base font-black text-amber-400">Paso 1: Crea tu primera categoría</p>
+                    <p className="text-xs text-zinc-400 leading-relaxed">
+                      El sistema requiere que primero crees una categoría o departamento (ej. Bebidas, Desayunos, Postres, Calzado) antes de poder registrar tus productos.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenCategoryModal()}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-xs shadow-lg shadow-amber-500/20 transition active:scale-95"
+                    >
+                      <Plus className="w-4 h-4" /> Crear Primera Categoría Ahora
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-1">
+                    <p className="text-sm font-bold text-zinc-300">No se encontraron productos</p>
+                    <p className="text-xs text-zinc-500 max-w-sm mx-auto">
+                      Prueba cambiando los términos de búsqueda o los filtros de estado y categoría.
+                    </p>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -2524,676 +2722,648 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
             )}
 
 
-            {/* GRID DE 3 SLOTS EN FILA RESPONSIVA (3 pantallas base) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {[0, 1, 2].map((slotIndex) => {
-                const sc = screens[slotIndex];
-                const slotNames = ['Entrada / Mostrador', 'Piso de Venta / Pasillo', 'Caja / Atención'];
-                if (sc) {
-                  // Pantalla existente
-                  const isSelected = currentScreen ? sc.id === currentScreen.id : false;
-                  return (
+            {/* SELECTOR HORIZONTAL DE PANTALLAS (DEVICE PILL BAR) */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[11px] font-black uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+                  <Tv className="w-3.5 h-3.5 text-amber-500" /> Pantallas Disponibles:
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTvWizardOpen(true)}
+                    className="text-xs font-bold text-amber-400 hover:text-amber-300 transition flex items-center gap-1 py-1 px-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/20 active:scale-95"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" /> Asistente Paso a Paso
+                  </button>
+                  {screens.length >= 2 && !activeFusionGroup && (
                     <button
-                      key={sc.id}
-                      onClick={() => setSelectedScreenId(sc.id)}
-                      className={`p-4 rounded-3xl text-left border transition relative flex flex-col justify-between ${
-                        isSelected
-                          ? 'bg-amber-500/10 dark:bg-amber-500/15 border-amber-500 shadow-md ring-2 ring-amber-500/30'
-                          : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 hover:border-amber-400/50 shadow-sm'
-                      }`}
+                      type="button"
+                      onClick={handleOpenFusionModal}
+                      className="text-xs font-bold text-zinc-300 hover:text-white transition flex items-center gap-1 py-1 px-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] active:scale-95"
                     >
-                      <div>
-                        {/* Cabecera de la tarjeta con status */}
-                        <div className="flex items-center justify-between gap-1 mb-2.5">
-                          <div className="flex items-center gap-1.5">
-                            <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${isSelected ? 'bg-amber-500/25 text-amber-600 dark:text-amber-400' : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400'}`}>
-                              <Tv className="w-3.5 h-3.5" />
-                            </div>
-                            <span className={`text-[11px] font-black uppercase tracking-wider ${isSelected ? 'text-amber-600 dark:text-amber-400' : 'text-slate-700 dark:text-zinc-300'}`}>
-                              TV {slotIndex + 1}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-1">
-                            <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-700">
-                              {sc.orientation === 'portrait' ? '9:16' : '16:9'}
-                            </span>
-                            {isSelected && (
-                              <span className="text-[9px] font-black text-zinc-950 bg-amber-400 px-1.5 py-0.5 rounded-md shadow-sm">
-                                ACTIVA
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <p className={`text-xs font-black truncate ${isSelected ? 'text-slate-900 dark:text-white' : 'text-slate-800 dark:text-zinc-200'}`}>
-                          {sc.screenName}
-                        </p>
-
-                        {/* Código de emparejamiento */}
-                        <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 dark:border-zinc-800/80">
-                          <span className="text-[10px] text-slate-700 dark:text-zinc-300 font-mono font-bold bg-slate-100 dark:bg-zinc-950 px-2 py-0.5 rounded-lg border border-slate-200 dark:border-zinc-800">
-                            {sc.pairingCode}
-                          </span>
-
-                          <span className={`text-[9px] font-bold px-2 py-0.5 rounded-lg flex items-center gap-1 ${
-                            sc.isPaired
-                              ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20'
-                              : 'text-amber-700 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20'
-                          }`}>
-                            <span className={`w-1.5 h-1.5 rounded-full ${sc.isPaired ? 'bg-emerald-500 animate-ping' : 'bg-amber-500'}`} />
-                            {sc.isPaired ? 'En línea' : 'Esperando'}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Modo y Catálogo */}
-                      <div className="flex items-center justify-between mt-3 pt-2 border-t border-slate-100 dark:border-zinc-800/60 text-[10px] text-slate-500 dark:text-zinc-400">
-                        <span className="font-semibold capitalize flex items-center gap-1">
-                          {sc.displayMode === 'super' && <LayoutGrid className="w-3 h-3 text-amber-500" />}
-                          {sc.displayMode === 'banners' && <ImageIcon className="w-3 h-3 text-amber-500" />}
-                          {sc.displayMode === 'cadena' && <Film className="w-3 h-3 text-amber-500" />}
-                          {sc.displayMode === 'reproductor' && <Play className="w-3 h-3 text-amber-500" />}
-                          {sc.displayMode}
-                        </span>
-
-                        {sc.assignedCategoryId === '__featured__' ? (
-                          <span className="text-[9px] font-bold text-blue-300 bg-blue-500/20 border border-blue-500/30 px-1.5 py-0.5 rounded flex items-center gap-0.5">
-                            <Tv className="w-2.5 h-2.5" /> Promos TV
-                          </span>
-                        ) : sc.assignedCategoryId ? (
-                          <span className="text-[9px] font-bold text-purple-300 bg-purple-500/20 border border-purple-500/30 px-1.5 py-0.5 rounded flex items-center gap-0.5">
-                            Depto
-                          </span>
-                        ) : sc.fusionGroupId ? (
-                          <span className="text-[9px] font-black text-amber-300 bg-amber-500/20 border border-amber-500/30 px-1.5 py-0.5 rounded flex items-center gap-0.5">
-                            <Layers className="w-2.5 h-2.5" /> Fusión
-                          </span>
-                        ) : null}
-                      </div>
+                      <Layers className="w-3.5 h-3.5 text-amber-400" /> Fusionar
                     </button>
-                  );
-                } else {
-                  // Slot vacío — habilitar nueva pantalla
-                  return (
-                    <button
-                      key={`empty-${slotIndex}`}
-                      onClick={async () => {
-                        if (!checkLicenseGuard()) return;
-                        if (!currentTenant) return;
-                        const defaultNames = ['Entrada / Mostrador', 'Piso de Venta / Pasillo', 'Caja / Atención'];
-                        try {
-                          const res = await fetch('/api/screens', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                              tenantId: currentTenant.id,
-                              pairingCode: `TV-${Math.floor(1000 + Math.random() * 9000)}`,
-                              isPaired: false,
-                              screenName: `Pantalla ${slotIndex + 1} - ${defaultNames[slotIndex]}`,
-                              displayMode: 'super',
-                              orientation: 'landscape',
-                              carouselIntervalSeconds: 8,
-                              liveVideoUrl: '',
-                              livePipIntervalMinutes: 3,
-                              livePipDurationSeconds: 15,
-                              loopVideoUrl: '',
-                              qrEnabled: true,
-                              tickerEnabled: false,
-                              tickerText: '',
-                            }),
-                          });
-                          if (res.ok) {
-                            const newSc = await res.json();
-                            await loadData();
-                            if (newSc?.id) setSelectedScreenId(newSc.id);
-                            triggerFeedback(`Pantalla ${slotIndex + 1} habilitada`);
-                          } else {
-                            const data = await res.json();
-                            triggerFeedback(data.error || 'No se pudo crear la pantalla', 'error');
-                          }
-                        } catch {
-                          triggerFeedback('Error de conexión al habilitar la pantalla', 'error');
-                        }
-                      }}
-                      className="p-4 rounded-3xl text-left border border-dashed border-white/[0.12] bg-[#181a24]/40 hover:border-amber-500/40 hover:bg-amber-500/[0.05] transition group flex flex-col justify-between min-h-[140px]"
-                    >
-                      <div>
-                        <div className="flex items-center gap-2 mb-2">
-                          <div className="w-7 h-7 rounded-xl bg-white/[0.06] flex items-center justify-center group-hover:bg-amber-500/20 transition">
-                            <Plus className="w-4 h-4 text-zinc-500 group-hover:text-amber-400 transition" />
-                          </div>
-                          <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500 group-hover:text-amber-400 transition">
-                            TV {slotIndex + 1}
-                          </span>
-                        </div>
-                        <p className="text-xs font-bold text-zinc-400 group-hover:text-amber-300 transition">{slotNames[slotIndex]}</p>
-                        <p className="text-[10px] text-zinc-500 mt-0.5 group-hover:text-amber-400/70 transition">Toca para activar pantalla</p>
-                      </div>
-
-                      <span className="mt-2 inline-block text-[9px] font-black text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-lg w-fit">
-                        INCLUIDA EN TU PLAN
-                      </span>
-                    </button>
-                  );
-                }
-              })}
-            </div>
-
-            {/* SLOT 4: Tarjeta Promocional — Pantalla Extra */}
-            <div className="mt-4 p-4 rounded-3xl text-left border border-amber-500/20 bg-gradient-to-br from-amber-500/[0.08] to-orange-500/[0.04] relative overflow-hidden flex flex-col sm:flex-row sm:items-center justify-between min-h-[140px] sm:min-h-0 gap-4">
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <div className="w-7 h-7 rounded-xl bg-amber-500/20 flex items-center justify-center">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                  </div>
-                  <span className="text-[11px] font-black uppercase tracking-wider text-amber-500">
-                    TV 4+
-                  </span>
-                  <span className="text-[9px] font-black text-orange-400 bg-orange-500/15 border border-orange-500/25 px-1.5 py-0.5 rounded-md ml-2">
-                    EXPANSIÓN
-                  </span>
+                  )}
                 </div>
-                <p className="text-xs font-bold text-amber-300">Más Pantallas</p>
-                <p className="text-[10px] text-amber-400/80 mt-0.5 leading-relaxed">
-                  $500 MXN / año por pantalla adicional
-                </p>
               </div>
-              <button
-                onClick={() => window.open('mailto:soporte@fluodelivery.com?subject=Solicitud%20pantalla%20extra', '_blank')}
-                className="py-2.5 px-6 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black transition shadow-md w-full sm:w-auto text-center"
-              >
-                Solicitar Pantalla Extra
-              </button>
+
+              <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
+                {[0, 1, 2].map((slotIndex) => {
+                  const sc = screens[slotIndex];
+                  const defaultNames = ['Entrada / Mostrador', 'Piso de Venta / Pasillo', 'Caja / Atención'];
+                  if (sc) {
+                    const isSelected = currentScreen ? sc.id === currentScreen.id : false;
+                    return (
+                      <button
+                        key={sc.id}
+                        type="button"
+                        onClick={() => setSelectedScreenId(sc.id)}
+                        className={`flex items-center gap-2.5 px-4 py-2.5 rounded-2xl border text-xs font-bold transition shrink-0 ${
+                          isSelected
+                            ? 'bg-amber-500/15 border-amber-500 text-white shadow-md shadow-amber-500/10 ring-1 ring-amber-500/30 font-black'
+                            : 'bg-white dark:bg-[#181a24] border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-zinc-300 hover:border-amber-400/40'
+                        }`}
+                      >
+                        <div className={`w-2 h-2 rounded-full shrink-0 ${sc.isPaired ? 'bg-emerald-400 shadow-sm shadow-emerald-400/50 animate-pulse' : 'bg-amber-400'}`} />
+                        <span className="truncate max-w-[140px] sm:max-w-[200px]">{sc.screenName}</span>
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/20 text-zinc-400 border border-white/[0.06]">
+                          {sc.orientation === 'portrait' ? '9:16' : '16:9'}
+                        </span>
+                      </button>
+                    );
+                  } else {
+                    return (
+                      <button
+                        key={`empty-${slotIndex}`}
+                        type="button"
+                        onClick={async () => {
+                          if (!checkLicenseGuard()) return;
+                          if (!currentTenant) return;
+                          try {
+                            const res = await fetch('/api/screens', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({
+                                tenantId: currentTenant.id,
+                                pairingCode: `TV-${Math.floor(1000 + Math.random() * 9000)}`,
+                                isPaired: false,
+                                screenName: `Pantalla ${slotIndex + 1} - ${defaultNames[slotIndex]}`,
+                                displayMode: 'super',
+                                orientation: 'landscape',
+                                carouselIntervalSeconds: 8,
+                                liveVideoUrl: '',
+                                livePipIntervalMinutes: 3,
+                                livePipDurationSeconds: 15,
+                                loopVideoUrl: '',
+                                qrEnabled: true,
+                                tickerEnabled: false,
+                                tickerText: '',
+                              }),
+                            });
+                            if (res.ok) {
+                              const newSc = await res.json();
+                              await loadData();
+                              if (newSc?.id) setSelectedScreenId(newSc.id);
+                              triggerFeedback(`Pantalla ${slotIndex + 1} habilitada`);
+                            } else {
+                              const data = await res.json();
+                              triggerFeedback(data.error || 'No se pudo crear la pantalla', 'error');
+                            }
+                          } catch {
+                            triggerFeedback('Error de conexión al habilitar la pantalla', 'error');
+                          }
+                        }}
+                        className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl border border-dashed border-white/[0.15] bg-white/[0.02] hover:bg-amber-500/[0.08] hover:border-amber-500/40 text-xs font-bold text-zinc-400 hover:text-amber-400 transition shrink-0 active:scale-95"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Habilitar TV {slotIndex + 1}</span>
+                      </button>
+                    );
+                  }
+                })}
+
+                <a
+                  href={getRenewalWhatsAppUrl(currentTenant.businessName, currentTenant.licenseKey)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1.5 px-3 py-2.5 rounded-2xl border border-orange-500/30 bg-orange-500/10 hover:bg-orange-500/20 text-orange-400 text-xs font-bold transition shrink-0"
+                  title="Solicitar pantallas adicionales ($500 MXN / año)"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>+ TV 4 (Expansión)</span>
+                </a>
+              </div>
             </div>
 
             {/* DETALLES Y CONFIGURACIÓN DE LA PANTALLA SELECCIONADA */}
             {currentScreen ? (
-              <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm space-y-6">
-                {/* BARRA SUPERIOR DE LA PANTALLA CON ACCIONES */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-zinc-800/80 pb-4">
-                  <div className="flex-1 min-w-0 mr-3">
-                    <InlineRename
-                      value={currentScreen.screenName}
-                      onSave={(name) => handleRenameScreen(currentScreen.id, name)}
-                    />
-                    <div className="flex items-center gap-2 mt-1 flex-wrap">
-                      <span className="text-xs text-slate-500 dark:text-zinc-400">
-                        Modo actual: <strong className="text-amber-600 dark:text-amber-400 font-bold uppercase">{currentScreen.displayMode}</strong>
+              <div className="p-4 sm:p-6 rounded-3xl bg-white dark:bg-[#181a24] border border-slate-200/80 dark:border-white/[0.08] shadow-sm space-y-5">
+                {/* 1. ENCABEZADO DE LA PANTALLA SELECCIONADA */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-white/[0.08]">
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-black uppercase text-amber-500 tracking-wider flex items-center gap-1">
+                        <Tv className="w-3.5 h-3.5" /> Control de Pantalla
                       </span>
                       <span className="text-slate-300 dark:text-zinc-600">•</span>
-                      <span className="text-xs text-slate-500 dark:text-zinc-400 font-mono">
-                        {currentScreen.orientation === 'portrait' ? 'Vertical (9:16)' : 'Horizontal (16:9)'}
+                      <span className="text-[11px] font-mono text-zinc-400 bg-black/20 px-2 py-0.5 rounded-lg border border-white/[0.06]">
+                        {currentScreen.orientation === 'portrait' ? 'Vertical (9:16 Tótem)' : 'Horizontal (16:9 TV)'}
                       </span>
                       <span className="text-slate-300 dark:text-zinc-600">•</span>
-                      {currentScreen.assignedCategoryId === '__featured__' ? (
-                        <span className="text-[10px] font-bold text-blue-600 dark:text-blue-300 bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 rounded-full flex items-center gap-1">
-                          <Tv className="w-2.5 h-2.5" /> Promos TV ({products.filter((p) => p.isFeatured).length})
-                        </span>
-                      ) : !currentScreen.assignedCategoryId ? (
-                        <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full flex items-center gap-1">
-                          <Package className="w-2.5 h-2.5" /> Todo el Catálogo
+                      {currentScreen.isPaired ? (
+                        <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/15 border border-emerald-500/25 px-2 py-0.5 rounded-full flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Sincronizada
                         </span>
                       ) : (
-                        <span className="text-[10px] font-bold text-purple-700 dark:text-purple-300 bg-purple-500/10 border border-purple-500/20 px-2 py-0.5 rounded-full flex items-center gap-1">
-                          <Tag className="w-2.5 h-2.5" /> {categories.find((c) => c.id === currentScreen.assignedCategoryId)?.name || 'Depto'}
+                        <span className="text-[10px] font-bold text-amber-400 bg-amber-500/15 border border-amber-500/25 px-2 py-0.5 rounded-full flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-400" /> Esperando TV
                         </span>
                       )}
                     </div>
-                    {currentScreen.fusionGroupId && (
-                      <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-bold">
-                        <Layers className="w-3 h-3 text-amber-500" />
-                        Rol en Fusión: {
-                          currentScreen.fusionRole === 'duo_left' ? 'Pantalla Izquierda (Catálogo Principal)' :
-                          currentScreen.fusionRole === 'duo_right' ? 'Pantalla Derecha (Promociones & QR)' :
-                          currentScreen.fusionRole === 'trio_left' ? 'Canal 1 (Catálogo Principal)' :
-                          currentScreen.fusionRole === 'trio_center' ? 'Canal 2 (Video/Spot Central)' :
-                          currentScreen.fusionRole === 'trio_right' ? 'Canal 3 (Ofertas, Promociones & QR)' : 'Independiente'
-                        }
-                      </div>
-                    )}
+
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={currentScreen.screenName}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setScreens((prev) =>
+                            prev.map((s) => (s.id === currentScreen.id ? { ...s, screenName: val } : s))
+                          );
+                        }}
+                        onBlur={(e) => handleUpdateCurrentScreen({ screenName: e.target.value })}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            (e.target as HTMLInputElement).blur();
+                          }
+                        }}
+                        className="bg-transparent hover:bg-white/[0.04] focus:bg-black/30 border border-transparent hover:border-white/[0.1] focus:border-amber-400 rounded-xl px-2 py-1 text-base sm:text-lg font-black text-slate-900 dark:text-white transition focus:outline-none w-full max-w-md"
+                        title="Toca para renombrar pantalla"
+                      />
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    {currentScreen.isPaired ? (
-                      <div className="flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400 font-bold bg-emerald-500/10 px-3 py-1.5 rounded-2xl border border-emerald-500/20">
-                        <div className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" /> Vinculada
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400 font-bold bg-amber-500/10 px-3 py-1.5 rounded-2xl border border-amber-500/20">
-                        <div className="w-2 h-2 rounded-full bg-amber-500" /> Esperando TV
-                      </div>
-                    )}
-
+                  <div className="flex items-center gap-2 flex-shrink-0">
                     <Link
-                      href={`/tv/${currentTenant.slug}?screenId=${currentScreen.id}`}
+                      href={`/tv/${currentTenant.slug}`}
                       target="_blank"
-                      className="p-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-950 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] dark:text-zinc-300 dark:hover:text-white border border-slate-200 dark:border-white/[0.06] transition"
-                      title="Abrir esta TV en el navegador"
+                      className="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border border-amber-500/30 text-xs font-bold transition flex items-center gap-1.5 active:scale-95"
+                      title="Abrir TV en el navegador"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Abrir en TV</span>
                     </Link>
 
                     {screens.length > 1 && (
                       <button
                         type="button"
                         onClick={() => setScreenToDelete(currentScreen)}
-                        className="p-2.5 rounded-2xl bg-slate-100 hover:bg-rose-500/15 text-slate-400 hover:text-rose-600 dark:bg-white/[0.06] dark:hover:bg-rose-500/20 dark:text-zinc-500 dark:hover:text-rose-400 border border-slate-200 dark:border-white/[0.06] transition active:scale-95"
+                        className="p-2 rounded-xl bg-white/[0.06] hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 border border-white/[0.06] transition active:scale-95"
                         title="Eliminar pantalla"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     )}
                   </div>
                 </div>
 
-                {/* BANNER DE EMPAREJAMIENTO CON GUÍA RÁPIDA */}
-                <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-zinc-950/70 border border-slate-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-zinc-400 flex items-center gap-1.5">
-                      <Tv className="w-3.5 h-3.5 text-amber-500" /> Código de Emparejamiento Smart TV
-                    </span>
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-3xl font-black text-amber-600 dark:text-amber-400 font-mono tracking-wider">
-                        {currentScreen.pairingCode}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleCopyCode(currentScreen.pairingCode)}
-                        className="p-2 rounded-xl bg-white hover:bg-amber-50 dark:bg-white/[0.08] dark:hover:bg-amber-500/20 text-slate-700 hover:text-amber-600 dark:text-zinc-300 dark:hover:text-amber-400 border border-slate-200 dark:border-transparent transition"
-                        title="Copiar código de emparejamiento"
-                      >
-                        {copiedCode === currentScreen.pairingCode ? (
-                          <Check className="w-4 h-4 text-emerald-500" />
-                        ) : (
-                          <Copy className="w-4 h-4" />
-                        )}
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-slate-600 dark:text-zinc-400 leading-snug">
-                      En tu Smart TV, abre el navegador en <code className="text-slate-900 dark:text-white bg-slate-200 dark:bg-white/[0.08] px-1.5 py-0.5 rounded font-mono">/tv/{slug}</code> e introduce este código.
-                    </p>
-                  </div>
+                {/* 2. SUB-PESTAÑAS DE PANTALLA: CONTENIDO vs DISPOSITIVO */}
+                <div className="grid grid-cols-2 gap-1.5 p-1 bg-black/20 border border-white/[0.08] rounded-2xl">
+                  <button
+                    type="button"
+                    onClick={() => setScreenSubTab('content')}
+                    className={`py-2 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 ${
+                      screenSubTab === 'content'
+                        ? 'bg-amber-500 text-zinc-950 shadow-md shadow-amber-500/20'
+                        : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
+                    }`}
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5" />
+                    <span>Contenido a Proyectar</span>
+                  </button>
 
-                  <div className="flex items-center gap-2">
-                    {currentScreen.isPaired ? (
-                      <button
-                        type="button"
-                        onClick={() => handleUnpairScreen(currentScreen.id)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-rose-50 dark:bg-white/[0.06] dark:hover:bg-rose-500/15 border border-slate-200 dark:border-white/[0.08] hover:border-rose-300 dark:hover:border-rose-500/30 text-slate-700 hover:text-rose-600 dark:text-zinc-300 dark:hover:text-rose-400 text-xs font-bold transition active:scale-95 shadow-sm"
-                      >
-                        <Unlink className="w-3.5 h-3.5" /> Desvincular TV
-                      </button>
-                    ) : (
-                      <span className="text-xs text-amber-700 dark:text-amber-400 font-bold bg-amber-500/10 px-3 py-1.5 rounded-xl border border-amber-500/20">
-                        Esperando conexión desde TV
-                      </span>
-                    )}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setScreenSubTab('hardware')}
+                    className={`py-2 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 ${
+                      screenSubTab === 'hardware'
+                        ? 'bg-amber-500 text-zinc-950 shadow-md shadow-amber-500/20'
+                        : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
+                    }`}
+                  >
+                    <Settings className="w-3.5 h-3.5" />
+                    <span>Dispositivo & Red</span>
+                  </button>
                 </div>
 
-                {/* SELECTOR VISUAL DE PLANTILLAS (DISPLAY MODES) */}
-                <div className="space-y-3">
-                  <div>
-                    <label className="text-xs font-black text-white uppercase tracking-wider block">
-                      Plantilla Visual Activa en esta TV
-                    </label>
-                    <p className="text-[11px] text-zinc-400">
-                      Selecciona la distribución de contenido adecuada para el propósito de esta pantalla.
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-                    {/* 1. SUPER: Catálogo Dinámico */}
-                    <button
-                      type="button"
-                      disabled={updatingScreen}
-                      onClick={() => handleChangeDisplayMode('super')}
-                      className={`p-4 rounded-2xl border text-left transition flex flex-col justify-between ${
-                        currentScreen.displayMode === 'super'
-                          ? 'bg-amber-500 text-zinc-950 border-amber-400 font-black shadow-lg shadow-amber-500/20'
-                          : 'bg-[#12141c] border-white/[0.06] text-zinc-300 hover:border-white/[0.14]'
-                      } ${updatingScreen ? 'opacity-50 cursor-not-allowed' : ''}`}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between mb-2">
-                          <div className={`p-2 rounded-xl ${currentScreen.displayMode === 'super' ? 'bg-zinc-950/20 text-zinc-950' : 'bg-amber-500/15 text-amber-400'}`}>
-                            {updatingScreen && currentScreen.displayMode === 'super' ? <Loader2 className="w-4 h-4 animate-spin" /> : <LayoutGrid className="w-4 h-4" />}
-                          </div>
-                          {currentScreen.displayMode === 'super' && (
-                            <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-950/20">
-                              ACTIVA ✓
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs font-black">1. Catálogo Digital</p>
-                        <p className={`text-[10px] mt-1 leading-relaxed ${currentScreen.displayMode === 'super' ? 'text-zinc-900' : 'text-zinc-400'}`}>
-                          Cuadrícula organizada por departamentos con precios, promociones e imágenes de alta definición.
-                        </p>
-                      </div>
-                    </button>
-
-                    {/* 2. BANNERS: Carrusel 1080p */}
-                    <button
-                      type="button"
-                      disabled={updatingScreen}
-                      onClick={() => handleChangeDisplayMode('banners')}
-                      className={`p-4 rounded-2xl border text-left transition flex flex-col justify-between ${
-                        currentScreen.displayMode === 'banners'
-                          ? 'bg-amber-500 text-zinc-950 border-amber-400 font-black shadow-lg shadow-amber-500/20'
-                          : 'bg-[#12141c] border-white/[0.06] text-zinc-300 hover:border-white/[0.14]'
-                      } ${updatingScreen ? 'opacity-50 cursor-not-allowed' : ''}`}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between mb-2">
-                          <div className={`p-2 rounded-xl ${currentScreen.displayMode === 'banners' ? 'bg-zinc-950/20 text-zinc-950' : 'bg-amber-500/15 text-amber-400'}`}>
-                            {updatingScreen && currentScreen.displayMode === 'banners' ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImageIcon className="w-4 h-4" />}
-                          </div>
-                          {currentScreen.displayMode === 'banners' && (
-                            <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-950/20">
-                              ACTIVA ✓
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs font-black">2. Banners & Spots</p>
-                        <p className={`text-[10px] mt-1 leading-relaxed ${currentScreen.displayMode === 'banners' ? 'text-zinc-900' : 'text-zinc-400'}`}>
-                          Carrusel publicitario a pantalla completa 1080p en bucle continuo para campañas y ofertas especiales.
-                        </p>
-                      </div>
-                    </button>
-
-                    {/* 3. CADENA: Split Video + Catálogo */}
-                    <button
-                      type="button"
-                      disabled={updatingScreen}
-                      onClick={() => handleChangeDisplayMode('cadena')}
-                      className={`p-4 rounded-2xl border text-left transition flex flex-col justify-between ${
-                        currentScreen.displayMode === 'cadena'
-                          ? 'bg-amber-500 text-zinc-950 border-amber-400 font-black shadow-lg shadow-amber-500/20'
-                          : 'bg-[#12141c] border-white/[0.06] text-zinc-300 hover:border-white/[0.14]'
-                      } ${updatingScreen ? 'opacity-50 cursor-not-allowed' : ''}`}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between mb-2">
-                          <div className={`p-2 rounded-xl ${currentScreen.displayMode === 'cadena' ? 'bg-zinc-950/20 text-zinc-950' : 'bg-amber-500/15 text-amber-400'}`}>
-                            {updatingScreen && currentScreen.displayMode === 'cadena' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Film className="w-4 h-4" />}
-                          </div>
-                          {currentScreen.displayMode === 'cadena' && (
-                            <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-950/20">
-                              ACTIVA ✓
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs font-black">3. Cadena (Video + Menú)</p>
-                        <p className={`text-[10px] mt-1 leading-relaxed ${currentScreen.displayMode === 'cadena' ? 'text-zinc-900' : 'text-zinc-400'}`}>
-                          Pantalla dividida: 50% Video promocional en bucle (máx. 1 min) + 50% Catálogo dinámico.
-                        </p>
-                      </div>
-                    </button>
-
-                    {/* 4. REPRODUCTOR: Live Streaming / PIP */}
-                    <button
-                      type="button"
-                      disabled={updatingScreen}
-                      onClick={() => handleChangeDisplayMode('reproductor')}
-                      className={`p-4 rounded-2xl border text-left transition flex flex-col justify-between ${
-                        currentScreen.displayMode === 'reproductor'
-                          ? 'bg-amber-500 text-zinc-950 border-amber-400 font-black shadow-lg shadow-amber-500/20'
-                          : 'bg-[#12141c] border-white/[0.06] text-zinc-300 hover:border-white/[0.14]'
-                      } ${updatingScreen ? 'opacity-50 cursor-not-allowed' : ''}`}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between mb-2">
-                          <div className={`p-2 rounded-xl ${currentScreen.displayMode === 'reproductor' ? 'bg-zinc-950/20 text-zinc-950' : 'bg-amber-500/15 text-amber-400'}`}>
-                            {updatingScreen && currentScreen.displayMode === 'reproductor' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-                          </div>
-                          {currentScreen.displayMode === 'reproductor' && (
-                            <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-950/20">
-                              ACTIVA ✓
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs font-black">4. Reproductor & Live</p>
-                        <p className={`text-[10px] mt-1 leading-relaxed ${currentScreen.displayMode === 'reproductor' ? 'text-zinc-900' : 'text-zinc-400'}`}>
-                          Transmisión continua de video / YouTube con ventana flotante Picture-in-Picture.
-                        </p>
-                      </div>
-                    </button>
-                  </div>
-                </div>
-
-                {/* ORIENTACIÓN & ROTACIÓN DE PANTALLA */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-white/[0.06]">
-                  <div>
-                    <label className="text-xs font-black text-white block mb-2">Orientación de Pantalla:</label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleUpdateCurrentScreen({ orientation: 'landscape' })}
-                        className={`p-3 rounded-2xl border text-center transition flex items-center justify-center gap-2 ${
-                          currentScreen.orientation === 'landscape'
-                            ? 'bg-amber-500/20 border-amber-500/50 text-amber-300 font-bold'
-                            : 'bg-black/30 border-white/[0.08] text-zinc-400 hover:text-white'
-                        }`}
-                      >
-                        <Tv className="w-4 h-4" />
-                        <span className="text-xs">Horizontal (16:9)</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleUpdateCurrentScreen({ orientation: 'portrait' })}
-                        className={`p-3 rounded-2xl border text-center transition flex items-center justify-center gap-2 ${
-                          currentScreen.orientation === 'portrait'
-                            ? 'bg-amber-500/20 border-amber-500/50 text-amber-300 font-bold'
-                            : 'bg-black/30 border-white/[0.08] text-zinc-400 hover:text-white'
-                        }`}
-                      >
-                        <Smartphone className="w-4 h-4 rotate-90" />
-                        <span className="text-xs">Vertical (Tótem 9:16)</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <label className="text-xs font-black text-white">Tiempo de Rotación (segundos):</label>
-                      <span className="text-[10px] text-zinc-400">Recomendado: 6 a 12s</span>
-                    </div>
-                    <IntervalInput
-                      value={currentScreen.carouselIntervalSeconds}
-                      onSave={(v) => handleUpdateCurrentScreen({ carouselIntervalSeconds: v })}
-                    />
-                  </div>
-                </div>
-
-                {/* FILTRO DE CONTENIDO / PRODUCTOS A PROYECTAR EN ESTA TV */}
-                {(currentScreen.displayMode === 'super' || currentScreen.displayMode === 'cadena') && (
-                  <div className="pt-3 border-t border-white/[0.06] space-y-2.5">
-                    <div className="flex items-center justify-between flex-wrap gap-2">
-                      <div>
-                        <label className="text-xs font-black text-white flex items-center gap-1.5">
-                          <Layers className="w-3.5 h-3.5 text-amber-400" />
-                          Productos a Proyectar en esta Pantalla:
+                {/* 3. CONTENIDO SEGÚN SUB-PESTAÑA */}
+                {screenSubTab === 'content' && (
+                  <div className="space-y-5">
+                    {/* SELECTOR COMPACTO DE PLANTILLAS */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-black text-white uppercase tracking-wider">
+                          Plantilla Visual:
                         </label>
-                        <p className="text-[11px] text-zinc-400">
-                          Elige qué artículos rotan en esta TV (el código QR siempre mostrará el catálogo completo del negocio)
-                        </p>
+                        <span className="text-[10px] text-zinc-400">Modo de visualización</span>
                       </div>
-                      {currentScreen.assignedCategoryId === '__featured__' ? (
-                        <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30 flex items-center gap-1">
-                          <Tv className="w-3 h-3" /> Modo Promociones ({products.filter((p) => p.isFeatured).length} en TV)
-                        </span>
-                      ) : !currentScreen.assignedCategoryId ? (
-                        <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30">
-                          Todo el Catálogo ({products.filter((p) => p.isAvailable).length})
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                          Por Departamento
-                        </span>
-                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                        {/* 1. Super */}
+                        <button
+                          type="button"
+                          disabled={updatingScreen}
+                          onClick={() => handleChangeDisplayMode('super')}
+                          className={`p-3 rounded-2xl border text-left transition flex flex-col justify-between ${
+                            currentScreen.displayMode === 'super'
+                              ? 'bg-amber-500 text-zinc-950 border-amber-400 font-black shadow-lg shadow-amber-500/20'
+                              : 'bg-black/30 border-white/[0.08] text-zinc-300 hover:border-white/[0.16]'
+                          } ${updatingScreen ? 'opacity-50 cursor-not-allowed' : ''}`}
+                        >
+                          <div className="flex items-center justify-between mb-1.5">
+                            <div className={`p-1.5 rounded-lg ${currentScreen.displayMode === 'super' ? 'bg-zinc-950/20 text-zinc-950' : 'bg-amber-500/15 text-amber-400'}`}>
+                              {updatingScreen && currentScreen.displayMode === 'super' ? <Loader2 className="w-4 h-4 animate-spin" /> : <LayoutGrid className="w-4 h-4" />}
+                            </div>
+                            {currentScreen.displayMode === 'super' && (
+                              <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-950/20">ACTIVA ✓</span>
+                            )}
+                          </div>
+                          <p className="text-xs font-black leading-tight">1. Catálogo Digital</p>
+                          <p className={`text-[10px] mt-0.5 line-clamp-2 ${currentScreen.displayMode === 'super' ? 'text-zinc-900' : 'text-zinc-400'}`}>
+                            Cuadrícula de productos con precios y fotos HD.
+                          </p>
+                        </button>
+
+                        {/* 2. Banners */}
+                        <button
+                          type="button"
+                          disabled={updatingScreen}
+                          onClick={() => handleChangeDisplayMode('banners')}
+                          className={`p-3 rounded-2xl border text-left transition flex flex-col justify-between ${
+                            currentScreen.displayMode === 'banners'
+                              ? 'bg-amber-500 text-zinc-950 border-amber-400 font-black shadow-lg shadow-amber-500/20'
+                              : 'bg-black/30 border-white/[0.08] text-zinc-300 hover:border-white/[0.16]'
+                          } ${updatingScreen ? 'opacity-50 cursor-not-allowed' : ''}`}
+                        >
+                          <div className="flex items-center justify-between mb-1.5">
+                            <div className={`p-1.5 rounded-lg ${currentScreen.displayMode === 'banners' ? 'bg-zinc-950/20 text-zinc-950' : 'bg-amber-500/15 text-amber-400'}`}>
+                              {updatingScreen && currentScreen.displayMode === 'banners' ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImageIcon className="w-4 h-4" />}
+                            </div>
+                            {currentScreen.displayMode === 'banners' && (
+                              <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-950/20">ACTIVA ✓</span>
+                            )}
+                          </div>
+                          <p className="text-xs font-black leading-tight">2. Banners & Spots</p>
+                          <p className={`text-[10px] mt-0.5 line-clamp-2 ${currentScreen.displayMode === 'banners' ? 'text-zinc-900' : 'text-zinc-400'}`}>
+                            Carrusel publicitario a pantalla completa 1080p.
+                          </p>
+                        </button>
+
+                        {/* 3. Cadena */}
+                        <button
+                          type="button"
+                          disabled={updatingScreen}
+                          onClick={() => handleChangeDisplayMode('cadena')}
+                          className={`p-3 rounded-2xl border text-left transition flex flex-col justify-between ${
+                            currentScreen.displayMode === 'cadena'
+                              ? 'bg-amber-500 text-zinc-950 border-amber-400 font-black shadow-lg shadow-amber-500/20'
+                              : 'bg-black/30 border-white/[0.08] text-zinc-300 hover:border-white/[0.16]'
+                          } ${updatingScreen ? 'opacity-50 cursor-not-allowed' : ''}`}
+                        >
+                          <div className="flex items-center justify-between mb-1.5">
+                            <div className={`p-1.5 rounded-lg ${currentScreen.displayMode === 'cadena' ? 'bg-zinc-950/20 text-zinc-950' : 'bg-amber-500/15 text-amber-400'}`}>
+                              {updatingScreen && currentScreen.displayMode === 'cadena' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Film className="w-4 h-4" />}
+                            </div>
+                            {currentScreen.displayMode === 'cadena' && (
+                              <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-950/20">ACTIVA ✓</span>
+                            )}
+                          </div>
+                          <p className="text-xs font-black leading-tight">3. Cadena Franquicia</p>
+                          <p className={`text-[10px] mt-0.5 line-clamp-2 ${currentScreen.displayMode === 'cadena' ? 'text-zinc-900' : 'text-zinc-400'}`}>
+                            Video promocional (máx. 1 min) + Menú continuo.
+                          </p>
+                        </button>
+
+                        {/* 4. Reproductor */}
+                        <button
+                          type="button"
+                          disabled={updatingScreen}
+                          onClick={() => handleChangeDisplayMode('reproductor')}
+                          className={`p-3 rounded-2xl border text-left transition flex flex-col justify-between ${
+                            currentScreen.displayMode === 'reproductor'
+                              ? 'bg-amber-500 text-zinc-950 border-amber-400 font-black shadow-lg shadow-amber-500/20'
+                              : 'bg-black/30 border-white/[0.08] text-zinc-300 hover:border-white/[0.16]'
+                          } ${updatingScreen ? 'opacity-50 cursor-not-allowed' : ''}`}
+                        >
+                          <div className="flex items-center justify-between mb-1.5">
+                            <div className={`p-1.5 rounded-lg ${currentScreen.displayMode === 'reproductor' ? 'bg-zinc-950/20 text-zinc-950' : 'bg-amber-500/15 text-amber-400'}`}>
+                              {updatingScreen && currentScreen.displayMode === 'reproductor' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+                            </div>
+                            {currentScreen.displayMode === 'reproductor' && (
+                              <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-950/20">ACTIVA ✓</span>
+                            )}
+                          </div>
+                          <p className="text-xs font-black leading-tight">4. Reproductor & Live</p>
+                          <p className={`text-[10px] mt-0.5 line-clamp-2 ${currentScreen.displayMode === 'reproductor' ? 'text-zinc-900' : 'text-zinc-400'}`}>
+                            Video continuo o transmisión web / YouTube.
+                          </p>
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      {/* Opción 1: Solo Promociones en TV */}
-                      <button
-                        type="button"
-                        onClick={() => handleUpdateCurrentScreen({ assignedCategoryId: '__featured__' })}
-                        className={`p-3 rounded-2xl border text-left transition flex flex-col justify-between ${
-                          currentScreen.assignedCategoryId === '__featured__'
-                            ? 'bg-blue-500/15 border-blue-500/50 text-white shadow-sm'
-                            : 'bg-black/30 border-white/[0.08] text-zinc-400 hover:text-white hover:border-white/[0.16]'
-                        }`}
-                      >
-                        <div>
-                          <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-black text-blue-400 flex items-center gap-1">
-                              <Sparkles className="w-3.5 h-3.5" /> Solo Promociones en TV
+                    {/* FILTRO DE PRODUCTOS A PROYECTAR */}
+                    {(currentScreen.displayMode === 'super' || currentScreen.displayMode === 'cadena') && (
+                      <div className="pt-3 border-t border-white/[0.06] space-y-2.5">
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                          <label className="text-xs font-black text-white flex items-center gap-1.5">
+                            <Layers className="w-3.5 h-3.5 text-amber-400" />
+                            Productos a Proyectar en esta Pantalla:
+                          </label>
+                          {currentScreen.assignedCategoryId === '__featured__' ? (
+                            <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30 flex items-center gap-1">
+                              <Tv className="w-3 h-3" /> Modo Promociones ({products.filter((p) => p.isFeatured).length} en TV)
                             </span>
-                            {currentScreen.assignedCategoryId === '__featured__' && (
-                              <Check className="w-3.5 h-3.5 text-blue-400" />
-                            )}
-                          </div>
-                          <p className="text-[10px] text-zinc-400 leading-snug">
-                            Solo los artículos marcados con [📺 En TV]. Ideal para supermercados y tiendas con catálogo grande.
-                          </p>
+                          ) : !currentScreen.assignedCategoryId ? (
+                            <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                              Todo el Catálogo ({products.filter((p) => p.isAvailable).length})
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                              Por Departamento
+                            </span>
+                          )}
                         </div>
-                        <div className="mt-2 text-[10px] font-mono text-blue-300/80 font-bold">
-                          {products.filter((p) => p.isFeatured).length} artículos marcados
-                        </div>
-                      </button>
 
-                      {/* Opción 2: Todo el Catálogo */}
-                      <button
-                        type="button"
-                        onClick={() => handleUpdateCurrentScreen({ assignedCategoryId: null })}
-                        className={`p-3 rounded-2xl border text-left transition flex flex-col justify-between ${
-                          !currentScreen.assignedCategoryId
-                            ? 'bg-amber-500/15 border-amber-500/50 text-white shadow-sm'
-                            : 'bg-black/30 border-white/[0.08] text-zinc-400 hover:text-white hover:border-white/[0.16]'
-                        }`}
-                      >
-                        <div>
-                          <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-black text-amber-400 flex items-center gap-1">
-                              <Package className="w-3.5 h-3.5" /> Todo el Catálogo
-                            </span>
-                            {!currentScreen.assignedCategoryId && (
-                              <Check className="w-3.5 h-3.5 text-amber-400" />
-                            )}
-                          </div>
-                          <p className="text-[10px] text-zinc-400 leading-snug">
-                            Rota todos los productos disponibles en inventario en bloques continuos.
-                          </p>
-                        </div>
-                        <div className="mt-2 text-[10px] font-mono text-amber-300/80 font-bold">
-                          {products.filter((p) => p.isAvailable).length} artículos disponibles
-                        </div>
-                      </button>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          {/* Opción 1: Solo Promociones en TV */}
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateCurrentScreen({ assignedCategoryId: '__featured__' })}
+                            className={`p-3 rounded-2xl border text-left transition flex flex-col justify-between ${
+                              currentScreen.assignedCategoryId === '__featured__'
+                                ? 'bg-blue-500/15 border-blue-500/50 text-white shadow-sm ring-1 ring-blue-500/30'
+                                : 'bg-black/30 border-white/[0.08] text-zinc-400 hover:text-white hover:border-white/[0.16]'
+                            }`}
+                          >
+                            <div>
+                              <div className="flex items-center justify-between mb-1.5">
+                                <span className="text-xs font-black text-blue-400 flex items-center gap-1">
+                                  <Sparkles className="w-3.5 h-3.5" /> Solo Promociones en TV
+                                </span>
+                                {currentScreen.assignedCategoryId === '__featured__' && (
+                                  <Check className="w-3.5 h-3.5 text-blue-400" />
+                                )}
+                              </div>
+                              <p className="text-[10px] text-zinc-400 leading-snug">
+                                Artículos con distintivo [📺 En TV]. Ideal para ofertas del día.
+                              </p>
+                            </div>
+                            <div className="mt-2 text-[10px] font-mono text-blue-300/80 font-bold">
+                              {products.filter((p) => p.isFeatured).length} artículos marcados
+                            </div>
+                          </button>
 
-                      {/* Opción 3: Departamento Específico */}
-                      <div className={`p-3 rounded-2xl border flex flex-col justify-between ${
-                        currentScreen.assignedCategoryId && currentScreen.assignedCategoryId !== '__featured__'
-                          ? 'bg-purple-500/15 border-purple-500/50 text-white shadow-sm'
-                          : 'bg-black/30 border-white/[0.08] text-zinc-400'
-                      }`}>
-                        <div>
-                          <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-xs font-black text-purple-400 flex items-center gap-1">
-                              <Tag className="w-3.5 h-3.5" /> Por Departamento
-                            </span>
-                            {currentScreen.assignedCategoryId && currentScreen.assignedCategoryId !== '__featured__' && (
-                              <Check className="w-3.5 h-3.5 text-purple-400" />
-                            )}
+                          {/* Opción 2: Todo el Catálogo */}
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateCurrentScreen({ assignedCategoryId: null })}
+                            className={`p-3 rounded-2xl border text-left transition flex flex-col justify-between ${
+                              !currentScreen.assignedCategoryId
+                                ? 'bg-amber-500/15 border-amber-500/50 text-white shadow-sm ring-1 ring-amber-500/30'
+                                : 'bg-black/30 border-white/[0.08] text-zinc-400 hover:text-white hover:border-white/[0.16]'
+                            }`}
+                          >
+                            <div>
+                              <div className="flex items-center justify-between mb-1.5">
+                                <span className="text-xs font-black text-amber-400 flex items-center gap-1">
+                                  <Package className="w-3.5 h-3.5" /> Todo el Catálogo
+                                </span>
+                                {!currentScreen.assignedCategoryId && (
+                                  <Check className="w-3.5 h-3.5 text-amber-400" />
+                                )}
+                              </div>
+                              <p className="text-[10px] text-zinc-400 leading-snug">
+                                Rota todos los productos disponibles en inventario en bloques continuos.
+                              </p>
+                            </div>
+                            <div className="mt-2 text-[10px] font-mono text-amber-300/80 font-bold">
+                              {products.filter((p) => p.isAvailable).length} artículos disponibles
+                            </div>
+                          </button>
+
+                          {/* Opción 3: Departamento Específico */}
+                          <div className={`p-3 rounded-2xl border flex flex-col justify-between ${
+                            currentScreen.assignedCategoryId && currentScreen.assignedCategoryId !== '__featured__'
+                              ? 'bg-purple-500/15 border-purple-500/50 text-white shadow-sm ring-1 ring-purple-500/30'
+                              : 'bg-black/30 border-white/[0.08] text-zinc-400'
+                          }`}>
+                            <div>
+                              <div className="flex items-center justify-between mb-1.5">
+                                <span className="text-xs font-black text-purple-400 flex items-center gap-1">
+                                  <Tag className="w-3.5 h-3.5" /> Por Departamento
+                                </span>
+                                {currentScreen.assignedCategoryId && currentScreen.assignedCategoryId !== '__featured__' && (
+                                  <Check className="w-3.5 h-3.5 text-purple-400" />
+                                )}
+                              </div>
+                              <p className="text-[10px] text-zinc-400 leading-snug mb-2">
+                                Muestra solo los artículos de una sección específica.
+                              </p>
+                            </div>
+                            <select
+                              value={currentScreen.assignedCategoryId && currentScreen.assignedCategoryId !== '__featured__' ? currentScreen.assignedCategoryId : ''}
+                              onChange={(e) => handleUpdateCurrentScreen({ assignedCategoryId: e.target.value || null })}
+                              className="w-full bg-[#12141c] border border-white/[0.08] rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-amber-400 cursor-pointer"
+                            >
+                              <option value="">Seleccionar departamento...</option>
+                              {categories.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.name}
+                                </option>
+                              ))}
+                            </select>
                           </div>
-                          <p className="text-[10px] text-zinc-400 leading-snug mb-2">
-                            Muestra solo los artículos de una sección (ej. Panadería, Farmacia).
-                          </p>
                         </div>
-                        <select
-                          value={currentScreen.assignedCategoryId && currentScreen.assignedCategoryId !== '__featured__' ? currentScreen.assignedCategoryId : ''}
-                          onChange={(e) => handleUpdateCurrentScreen({ assignedCategoryId: e.target.value || null })}
-                          className="w-full bg-[#12141c] border border-white/[0.08] rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-amber-400 cursor-pointer"
-                        >
-                          <option value="">Seleccionar departamento...</option>
-                          {categories.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                            </option>
-                          ))}
-                        </select>
                       </div>
+                    )}
+
+                    {/* MULTIMEDIA & VIDEO (CONDICIONAL LIMPIO) */}
+                    {(currentScreen.displayMode === 'cadena' || currentScreen.displayMode === 'reproductor') && (
+                      <div className="space-y-3 pt-3 border-t border-white/[0.06]">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-xs font-black text-amber-400 uppercase tracking-wider flex items-center gap-2">
+                            Configuración Multimedia & Video
+                          </h4>
+                          <span className="text-[10px] font-bold text-zinc-400 bg-white/[0.06] px-2 py-0.5 rounded-lg">
+                            1 video incluido (máx. 1 min)
+                          </span>
+                        </div>
+
+                        {currentScreen.displayMode === 'cadena' && (
+                          <MediaUpload
+                            label="Video Promocional en Bucle (Plantilla Cadena Franquicia)"
+                            accept="video"
+                            value={currentScreen.loopVideoUrl || ''}
+                            onChange={(v) => handleUpdateCurrentScreen({ loopVideoUrl: v })}
+                            helpText="Sube tu spot comercial (máx. 1 min, formato MP4 o WebM) directamente desde tu dispositivo para proyectarlo en bucle continuo junto al catálogo de productos."
+                            allowUrl={false}
+                          />
+                        )}
+
+                        {currentScreen.displayMode === 'reproductor' && (
+                          <div className="space-y-3">
+                            <MediaUpload
+                              label="Video desde Dispositivo (para Reproductor)"
+                              accept="video"
+                              value={currentScreen.loopVideoUrl || ''}
+                              onChange={(v) => handleUpdateCurrentScreen({ loopVideoUrl: v })}
+                              helpText="Sube un video desde tu dispositivo (MP4/WebM, hasta 60 MB) para reproducirlo en bucle continuo a pantalla completa."
+                              allowUrl={false}
+                            />
+
+                            <div className="p-3.5 rounded-2xl bg-black/20 border border-white/[0.08] space-y-2">
+                              <label className="text-xs font-bold text-zinc-200 block">
+                                O Transmisión en Vivo / Video de YouTube:
+                              </label>
+                              <ScreenUrlInput
+                                value={currentScreen.liveVideoUrl || ''}
+                                onSave={(v) => handleUpdateCurrentScreen({ liveVideoUrl: v })}
+                                placeholder="https://www.youtube.com/watch?v=... o https://www.youtube.com/live/..."
+                              />
+                              <p className="text-[10px] text-zinc-400 leading-relaxed">
+                                Ideal para transmitir YouTube Live, canales informativos públicos o videos musicales de ambientación.
+                              </p>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* CONTROLES RÁPIDOS DE PANTALLA: MARQUESINA, QR & ROTACIÓN */}
+                    <div className="pt-3 border-t border-white/[0.06] space-y-3">
+                      <h4 className="text-xs font-black text-white uppercase tracking-wider">
+                        Elementos Visuales en Pantalla:
+                      </h4>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {/* Marquesina */}
+                        <div className="p-3.5 rounded-2xl bg-black/20 border border-white/[0.08] space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-white">Marquesina Informativa (Ticker)</span>
+                            <ToggleSwitch
+                              checked={currentScreen.tickerEnabled}
+                              onChange={(val) => handleUpdateCurrentScreen({ tickerEnabled: val })}
+                            />
+                          </div>
+                          <p className="text-[10px] text-zinc-400 leading-tight">Texto continuo en el pie de la TV</p>
+                          {currentScreen.tickerEnabled && (
+                            <div className="pt-1">
+                              <TickerTextArea
+                                value={currentScreen.tickerText}
+                                onSave={(v) => handleUpdateCurrentScreen({ tickerText: v })}
+                              />
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Código QR Flotante */}
+                        <div className="p-3.5 rounded-2xl bg-black/20 border border-white/[0.08] space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-white">Código QR para Clientes</span>
+                            <ToggleSwitch
+                              checked={currentScreen.qrEnabled}
+                              onChange={(val) => handleUpdateCurrentScreen({ qrEnabled: val })}
+                            />
+                          </div>
+                          <p className="text-[10px] text-zinc-400 leading-relaxed">
+                            Proyecta el código QR para que los comensales y clientes abran el catálogo digital en sus celulares.
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Tiempo de Rotación (solo si aplica) */}
+                      {currentScreen.displayMode !== 'reproductor' && (
+                        <div className="p-3.5 rounded-2xl bg-black/20 border border-white/[0.08] flex items-center justify-between gap-4">
+                          <div>
+                            <span className="text-xs font-bold text-white block">Tiempo de Rotación</span>
+                            <span className="text-[10px] text-zinc-400">Segundos por diapositiva (Recomendado: 6 a 12s)</span>
+                          </div>
+                          <div className="w-24">
+                            <IntervalInput
+                              value={currentScreen.carouselIntervalSeconds}
+                              onSave={(v) => handleUpdateCurrentScreen({ carouselIntervalSeconds: v })}
+                            />
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
 
-                {/* CINTILLO / MARQUESINA */}
-                <div className="space-y-2 pt-2 border-t border-white/[0.06]">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <label className="text-xs font-black text-white">Marquesina / Ticker Informativo:</label>
-                      <p className="text-[11px] text-zinc-400">Texto continuo en la parte inferior de la pantalla</p>
+                {/* 4. SUB-PESTAÑA: DISPOSITIVO & RED (HARDWARE) */}
+                {screenSubTab === 'hardware' && (
+                  <div className="space-y-5">
+                    {/* ORIENTACIÓN FÍSICA */}
+                    <div className="space-y-2">
+                      <label className="text-xs font-black text-white uppercase tracking-wider block">
+                        Orientación Física de la Pantalla:
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateCurrentScreen({ orientation: 'landscape' })}
+                          className={`p-3.5 rounded-2xl border text-center transition flex items-center justify-center gap-2 ${
+                            currentScreen.orientation === 'landscape'
+                              ? 'bg-amber-500/20 border-amber-500/50 text-amber-300 font-bold ring-1 ring-amber-500/30'
+                              : 'bg-black/30 border-white/[0.08] text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          <Tv className="w-4 h-4" />
+                          <span className="text-xs">Horizontal (16:9 Estándar)</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateCurrentScreen({ orientation: 'portrait' })}
+                          className={`p-3.5 rounded-2xl border text-center transition flex items-center justify-center gap-2 ${
+                            currentScreen.orientation === 'portrait'
+                              ? 'bg-amber-500/20 border-amber-500/50 text-amber-300 font-bold ring-1 ring-amber-500/30'
+                              : 'bg-black/30 border-white/[0.08] text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          <Smartphone className="w-4 h-4 rotate-90" />
+                          <span className="text-xs">Vertical (Tótem 9:16)</span>
+                        </button>
+                      </div>
                     </div>
-                    <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
-                      <ToggleSwitch
-                        checked={currentScreen.tickerEnabled}
-                        onChange={(val) => handleUpdateCurrentScreen({ tickerEnabled: val })}
-                      />
-                      Mostrar en TV
-                    </label>
-                  </div>
-                  <TickerTextArea
-                    value={currentScreen.tickerText}
-                    onSave={(v) => handleUpdateCurrentScreen({ tickerText: v })}
-                  />
-                </div>
 
-                {/* TOGGLE QR */}
-                <div className="flex items-center justify-between pt-2 border-t border-white/[0.06]">
-                  <div>
-                    <p className="text-xs font-black text-white">Código QR en Pantalla</p>
-                    <p className="text-[11px] text-zinc-400">
-                      Permite a los clientes escanear con su teléfono para abrir el catálogo digital interactivo
-                    </p>
-                  </div>
-                  <ToggleSwitch
-                    checked={currentScreen.qrEnabled}
-                    onChange={(val) => handleUpdateCurrentScreen({ qrEnabled: val })}
-                  />
-                </div>
+                    {/* TARJETA DE EMPAREJAMIENTO */}
+                    <div className="p-4 sm:p-5 rounded-2xl bg-black/30 border border-white/[0.08] space-y-3">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+                        <Tv className="w-3.5 h-3.5 text-amber-500" /> Código de Emparejamiento Smart TV
+                      </span>
 
-                {/* MULTIMEDIA AVANZADA (CADENA Y REPRODUCTOR) */}
-                <div className="space-y-3 pt-3 border-t border-white/[0.06]">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-black text-amber-400 uppercase tracking-wider flex items-center gap-2">
-                      Configuración Multimedia & Video
-                    </h4>
-                    <span className="text-[10px] font-bold text-zinc-400 bg-white/[0.06] px-2 py-0.5 rounded-lg">
-                      1 video incluido (máx. 1 min)
-                    </span>
+                      <div className="flex items-center gap-3">
+                        <span className="text-3xl font-black text-amber-400 font-mono tracking-wider">
+                          {currentScreen.pairingCode}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyCode(currentScreen.pairingCode)}
+                          className="p-2 rounded-xl bg-white/[0.08] hover:bg-amber-500/20 text-zinc-300 hover:text-amber-400 transition"
+                          title="Copiar código de emparejamiento"
+                        >
+                          {copiedCode === currentScreen.pairingCode ? (
+                            <Check className="w-4 h-4 text-emerald-400" />
+                          ) : (
+                            <Copy className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
+
+                      <p className="text-[11px] text-zinc-400 leading-snug">
+                        En el navegador de tu Smart TV, visita <code className="text-white bg-white/[0.08] px-1.5 py-0.5 rounded font-mono">/tv/{slug}</code> e introduce este código para sincronizar.
+                      </p>
+
+                      <div className="pt-2 flex items-center gap-3">
+                        {currentScreen.isPaired ? (
+                          <button
+                            type="button"
+                            onClick={() => handleUnpairScreen(currentScreen.id)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-400 text-xs font-bold transition active:scale-95"
+                          >
+                            <Unlink className="w-3.5 h-3.5" /> Desvincular TV
+                          </button>
+                        ) : (
+                          <span className="text-xs text-amber-400 font-bold bg-amber-500/10 px-3 py-1.5 rounded-xl border border-amber-500/20">
+                            Esperando conexión desde la Smart TV
+                          </span>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <MediaUpload
-                      label="Video en Bucle (para plantilla Cadena o Video Central)"
-                      accept="video"
-                      value={currentScreen.loopVideoUrl || ''}
-                      onChange={(v) => handleUpdateCurrentScreen({ loopVideoUrl: v })}
-                      placeholder="Sube un video MP4/WebM o pega una URL de video"
-                      helpText="Permite 1 video promocional (duración máx. 1 min) o enlace de video para reproducirlo en bucle continuo en la TV."
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] text-zinc-400 block mb-1">
-                      URL Transmisión YouTube / Web (para Reproductor & Live):
-                    </label>
-                    <ScreenUrlInput
-                      value={currentScreen.liveVideoUrl || ''}
-                      onSave={(v) => handleUpdateCurrentScreen({ liveVideoUrl: v })}
-                      placeholder="https://www.youtube.com/embed/..."
-                    />
-                  </div>
-                </div>
+                )}
               </div>
             ) : (
               <div className="p-8 text-center rounded-3xl bg-[#181a24] border border-dashed border-white/[0.12] space-y-4">
@@ -3289,8 +3459,50 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
           </div>
         )}
 
-        {activeTab === 'banners' && (
+        {/* ============================================================== */}
+        {/* PESTAÑA: MARKETING & PROMOCIONES (BANNERS + POP-UP QR)          */}
+        {/* ============================================================== */}
+        {(activeTab === 'marketing' || activeTab === 'banners' || activeTab === 'mobile') && (
           <div className="space-y-5">
+            {/* ENCABEZADO Y SUB-NAVEGACIÓN DE MARKETING */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="lg:hidden">
+                <h2 className="text-lg font-black text-white">Marketing & Promociones</h2>
+                <p className="text-xs text-zinc-400">
+                  Banners para tus Smart TVs y catálogo QR para tus clientes en smartphone.
+                </p>
+              </div>
+
+              {/* Selector de Sub-pestaña */}
+              <div className="flex items-center gap-1.5 p-1 bg-[#14161f] border border-white/[0.08] rounded-2xl w-full sm:w-fit">
+                <button
+                  type="button"
+                  onClick={() => { setActiveTab('marketing'); setMarketingSubTab('banners'); }}
+                  className={`flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 ${
+                    marketingSubTab === 'banners' && activeTab !== 'mobile'
+                      ? 'bg-amber-500 text-zinc-950 font-black shadow-md'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  <ImageIcon className="w-4 h-4" /> Banners de TV ({banners.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setActiveTab('marketing'); setMarketingSubTab('mobile'); }}
+                  className={`flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 ${
+                    marketingSubTab === 'mobile' || activeTab === 'mobile'
+                      ? 'bg-amber-500 text-zinc-950 font-black shadow-md'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  <Smartphone className="w-4 h-4" /> Pop-up y Menú QR
+                </button>
+              </div>
+            </div>
+
+            {/* VISTA 1: BANNERS DE PANTALLAS */}
+            {(marketingSubTab === 'banners' && activeTab !== 'mobile') && (
+              <div className="space-y-5">
             {/* PANEL DE CUPO Y PAQUETES DE BANNERS */}
             <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-amber-500/10 via-[#181a24] to-[#181a24] border border-amber-500/20 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
               <div className="space-y-1 max-w-xl">
@@ -3360,8 +3572,9 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                     value={newBannerUrl}
                     onChange={(url) => setNewBannerUrl(url)}
                     accept="all"
-                    helpText="Sube una fotografía de alta resolución o un video corto desde tu dispositivo, o ingresa un enlace web."
+                    helpText="Sube una fotografía de alta resolución o un video corto directamente desde tu dispositivo."
                     required
+                    allowUrl={false}
                   />
 
                   {/* Selector visual de orientación */}
@@ -3494,10 +3707,8 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
           </div>
         )}
 
-        {/* ============================================================== */}
-        {/* PESTAÑA 5: CATÁLOGO DIGITAL QR MÓVIL & POP-UP                  */}
-        {/* ============================================================== */}
-        {activeTab === 'mobile' && mobilePromo && (
+        {/* VISTA 2: CATÁLOGO DIGITAL QR MÓVIL & POP-UP */}
+        {(marketingSubTab === 'mobile' || activeTab === 'mobile') && mobilePromo && (
           <div className="space-y-5">
             <div className="lg:hidden">
               <h2 className="text-lg font-black text-white">Catálogo QR Móvil & Pop-up Promocional</h2>
@@ -3553,8 +3764,8 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                     value={mobilePromo.popupImageUrl || ''}
                     onChange={(url) => setMobilePromo({ ...mobilePromo, popupImageUrl: url })}
                     accept="image"
-                    placeholder="https://ejemplo.com/imagen.jpg"
-                    helpText="Esta imagen aparecerá en el teléfono de tus clientes al escanear el código QR."
+                    helpText="Sube una fotografía desde tu dispositivo para mostrar en el teléfono de tus clientes al escanear el código QR."
+                    allowUrl={false}
                   />
 
                   <div>
@@ -3677,6 +3888,8 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
             </div>
           </div>
         )}
+      </div>
+    )}
 
         {/* ============================================================== */}
         {/* PESTAÑA 6: MÉTRICAS Y ESTADO DE LICENCIA                       */}
@@ -4068,6 +4281,565 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
             </div>
           );
         })()}
+
+        {/* ============================================================== */}
+        {/* PESTAÑA: CONFIGURACIÓN & CUENTA                                */}
+        {/* ============================================================== */}
+        {activeTab === 'settings' && currentTenant && (() => {
+          const lic = checkTenantLicense(currentTenant);
+          const currentOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+          return (
+            <div className="space-y-6 animate-in fade-in duration-200">
+              {/* Encabezado contextual móvil */}
+              <div className="lg:hidden flex items-center justify-between gap-3 p-4 rounded-3xl bg-white dark:bg-[#14161f] border border-slate-200/80 dark:border-white/[0.08] shadow-sm">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-500 shrink-0">
+                    <Settings className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-black text-slate-900 dark:text-white">Configuración</h2>
+                    <p className="text-[11px] text-slate-500 dark:text-zinc-400">Identidad, logotipo y accesos</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onLock}
+                  className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-500/10 dark:hover:bg-rose-500/20 dark:text-rose-400 dark:border-rose-500/30 text-xs font-bold transition flex items-center gap-1.5"
+                >
+                  <Lock className="w-3.5 h-3.5" /> Salir
+                </button>
+              </div>
+
+              {/* Grid principal de configuración: 2 columnas en desktop */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                {/* ── COLUMNA IZQUIERDA (2 COLS): IDENTIDAD Y LOGOTIPO ── */}
+                <div className="lg:col-span-2 space-y-6">
+
+                  {/* 1. NOMBRE DEL NEGOCIO (PROTEGIDO) */}
+                  <div className="bg-white dark:bg-[#181a24] p-5 sm:p-6 rounded-3xl border border-slate-200/80 dark:border-white/[0.08] shadow-sm space-y-4">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-500 shrink-0">
+                          <StoreIcon className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-black text-slate-900 dark:text-white">Nombre Comercial del Negocio</h3>
+                          <p className="text-[11px] text-slate-500 dark:text-zinc-400">Identificador público oficial de tu establecimiento</p>
+                        </div>
+                      </div>
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30">
+                        <Lock className="w-3 h-3 text-amber-500" /> Nombre Protegido
+                      </span>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="relative">
+                        <input
+                          type="text"
+                          readOnly
+                          value={currentTenant.businessName}
+                          className="w-full bg-slate-100/80 dark:bg-[#12141c] border border-slate-200 dark:border-white/[0.08] rounded-2xl px-4 py-3 text-sm font-black text-slate-900 dark:text-white cursor-not-allowed select-all focus:outline-none"
+                        />
+                        <div className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500">
+                          <Lock className="w-4 h-4" />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Banner explicativo de protección */}
+                    <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#12141c]/90 border border-slate-200 dark:border-white/[0.06] space-y-2.5 text-xs text-slate-600 dark:text-zinc-400">
+                      <div className="flex items-center gap-2 font-bold text-slate-800 dark:text-zinc-200">
+                        <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+                        <span>¿Por qué no es editable directamente?</span>
+                      </div>
+                      <p className="leading-relaxed text-[11px]">
+                        El nombre comercial está vinculado a tus licencias de Smart TV, enlaces permanentes y certificados de transmisión. Para proteger tu cuenta contra accesos no autorizados y prevenir la transferencia indebida de licencias a terceros, los cambios de nombre requieren validación del titular.
+                      </p>
+                      <div className="pt-2 border-t border-slate-200/80 dark:border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                        <p className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
+                          Válido únicamente para <strong>rebranding oficial</strong> o corrección de <strong>errores tipográficos</strong> (no transferible a terceros).
+                        </p>
+                        <a
+                          href={`mailto:soporte@conviertv.com?subject=${encodeURIComponent(
+                            `[Solicitud Rebranding / Corrección] - ${currentTenant.businessName} (${currentTenant.slug})`
+                          )}&body=${encodeURIComponent(
+                            `Estimado equipo de ConvierTV,\n\nSolicito la actualización del nombre comercial de mi negocio bajo los siguientes datos:\n\n• Nombre actual registrado: ${currentTenant.businessName}\n• Identificador (slug): ${currentTenant.slug}\n• Nuevo nombre solicitado: \n• Motivo del cambio: [Rebranding oficial / Corrección ortográfica]\n• Correo del titular registrado: ${currentTenant.ownerEmail || ''}\n• Teléfono registrado: ${currentTenant.phone || ''}\n\nNota: Confirmo que soy el titular legítimo de esta cuenta y que esta solicitud no corresponde a una venta o cesión de licencia a terceros.\n\nSaludos,\n${currentTenant.businessName}`
+                          )}`}
+                          className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-200 font-bold text-xs border border-slate-300 dark:border-transparent transition shadow-sm shrink-0 active:scale-95"
+                        >
+                          <Mail className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                          <span>Solicitar Cambio por Correo</span>
+                          <ExternalLink className="w-3 h-3 text-slate-400 shrink-0" />
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 2. LOGOTIPO OFICIAL DEL NEGOCIO */}
+                  <div className="bg-white dark:bg-[#181a24] p-5 sm:p-6 rounded-3xl border border-slate-200/80 dark:border-white/[0.08] shadow-sm space-y-5">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-500 shrink-0">
+                          <Sparkles className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-black text-slate-900 dark:text-white">Logotipo Oficial del Negocio</h3>
+                          <p className="text-[11px] text-slate-500 dark:text-zinc-400">Se proyectará en tus Smart TVs, Catálogo QR y panel admin</p>
+                        </div>
+                      </div>
+                      {currentTenant.logoUrl && (
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30">
+                          <Check className="w-3 h-3 text-emerald-500" /> Logotipo Activo
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Banner de REQUISITOS OBLIGATORIOS (1:1, PNG transparente, calidad) */}
+                    <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/25 space-y-2.5">
+                      <div className="flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                        <h4 className="text-xs font-black text-amber-900 dark:text-amber-300">
+                          Requisitos Clave para Transmisión en Pantallas
+                        </h4>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                        <div className="p-3 rounded-xl bg-white/90 dark:bg-[#12141c]/90 border border-amber-200/70 dark:border-amber-500/20 shadow-sm space-y-1">
+                          <span className="font-black text-amber-700 dark:text-amber-400 text-xs block">
+                            📐 Formato 1:1 Cuadrado
+                          </span>
+                          <p className="text-[11px] text-slate-600 dark:text-zinc-400 leading-snug">
+                            Debe tener la misma anchura y altura (ej: 512×512 px) para que encaje a la perfección sin recortarse ni estirarse.
+                          </p>
+                        </div>
+                        <div className="p-3 rounded-xl bg-white/90 dark:bg-[#12141c]/90 border border-amber-200/70 dark:border-amber-500/20 shadow-sm space-y-1">
+                          <span className="font-black text-amber-700 dark:text-amber-400 text-xs block">
+                            ✨ Formato PNG Transparente
+                          </span>
+                          <p className="text-[11px] text-slate-600 dark:text-zinc-400 leading-snug">
+                            Guarda tu archivo como <strong>PNG sin fondo</strong> para evitar recuadros o parches blancos sobre el fondo de la TV.
+                          </p>
+                        </div>
+                        <div className="p-3 rounded-xl bg-white/90 dark:bg-[#12141c]/90 border border-amber-200/70 dark:border-amber-500/20 shadow-sm space-y-1">
+                          <span className="font-black text-amber-700 dark:text-amber-400 text-xs block">
+                            🖥️ Nitidez & Calidad (≥ 512px)
+                          </span>
+                          <p className="text-[11px] text-slate-600 dark:text-zinc-400 leading-snug">
+                            Usa una resolución mínima de <strong>512×512 píxeles</strong> en alta calidad para verse nítido en pantallas 1080p y 4K.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Zona de subida y previsualización */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-1">
+                      {/* Lado A: Selector de archivo y campo URL */}
+                      <div className="space-y-3">
+                        <label className="text-xs font-bold text-slate-700 dark:text-zinc-300 block">
+                          Cargar Archivo del Logo
+                        </label>
+                        <label className="border-2 border-dashed border-slate-300 dark:border-zinc-700 hover:border-amber-500 dark:hover:border-amber-400 rounded-2xl p-5 flex flex-col items-center justify-center text-center cursor-pointer transition bg-slate-50/50 hover:bg-amber-50/30 dark:bg-zinc-950/40 dark:hover:bg-zinc-950/80 group">
+                          <input
+                            type="file"
+                            accept="image/png,image/webp,image/svg+xml,image/jpeg"
+                            onChange={handleLogoFileChange}
+                            disabled={isUploadingLogo || isSavingLogo}
+                            className="hidden"
+                          />
+                          <div className="w-12 h-12 rounded-2xl bg-amber-500/10 group-hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-2 transition">
+                            <UploadCloud className="w-6 h-6" />
+                          </div>
+                          <p className="text-xs font-bold text-slate-800 dark:text-zinc-200">
+                            {isUploadingLogo ? 'Subiendo archivo...' : 'Haz clic o arrastra tu PNG aquí'}
+                          </p>
+                          <p className="text-[10px] text-slate-500 dark:text-zinc-500 mt-1">
+                            PNG recomendado (fondo transparente), WebP o SVG (máx. 10MB)
+                          </p>
+                        </label>
+
+                        {logoUploadError && (
+                          <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-[11px] font-bold text-amber-800 dark:text-amber-300 flex items-start gap-2">
+                            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-500 mt-0.5" />
+                            <span>{logoUploadError}</span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Lado B: Previsualizador interactivo dual */}
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-bold text-slate-700 dark:text-zinc-300">
+                            Previsualización en Pantalla
+                          </label>
+                          <div className="flex items-center gap-1 bg-slate-100 dark:bg-zinc-800 p-0.5 rounded-xl border border-slate-200 dark:border-zinc-700 text-[10px]">
+                            <button
+                              type="button"
+                              onClick={() => setLogoPreviewTheme('dark')}
+                              className={`px-2 py-0.5 rounded-lg font-bold transition ${
+                                logoPreviewTheme === 'dark'
+                                  ? 'bg-zinc-950 text-amber-400 shadow-sm'
+                                  : 'text-slate-600 dark:text-zinc-400'
+                              }`}
+                            >
+                              📺 Fondo TV
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setLogoPreviewTheme('light')}
+                              className={`px-2 py-0.5 rounded-lg font-bold transition ${
+                                logoPreviewTheme === 'light'
+                                  ? 'bg-white text-slate-900 shadow-sm'
+                                  : 'text-slate-600 dark:text-zinc-400'
+                              }`}
+                            >
+                              📱 Fondo Claro
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Caja del preview */}
+                        <div
+                          className={`rounded-2xl p-5 border flex flex-col items-center justify-center text-center min-h-[180px] transition-colors relative ${
+                            logoPreviewTheme === 'dark'
+                              ? 'bg-[#12141c] border-zinc-800 text-white'
+                              : 'bg-slate-100 border-slate-200 text-slate-900'
+                          }`}
+                        >
+                          {logoInput.trim() ? (
+                            <div className="space-y-3 flex flex-col items-center">
+                              <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl flex items-center justify-center p-1.5 border border-white/10 shadow-lg bg-black/10 backdrop-blur-sm overflow-hidden">
+                                <img
+                                  src={logoInput.trim()}
+                                  alt="Logo preview"
+                                  className="w-full h-full object-contain"
+                                  onError={() => setLogoUploadError('No se pudo cargar la imagen desde la URL especificada.')}
+                                />
+                              </div>
+                              <div className="text-center">
+                                <p className="text-xs font-black truncate max-w-[200px]">
+                                  {currentTenant.businessName}
+                                </p>
+                                {logoDimensions && (
+                                  <div className="flex items-center justify-center gap-1.5 mt-1 text-[10px]">
+                                    <span className="font-mono text-zinc-400">
+                                      {logoDimensions.width} × {logoDimensions.height} px
+                                    </span>
+                                    {logoDimensions.isSquare ? (
+                                      <span className="font-bold text-emerald-500 bg-emerald-500/10 px-1.5 py-0.2 rounded">
+                                        1:1 ✓
+                                      </span>
+                                    ) : (
+                                      <span className="font-bold text-amber-500 bg-amber-500/10 px-1.5 py-0.2 rounded">
+                                        No es 1:1
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="space-y-1.5 text-center text-slate-400 dark:text-zinc-500">
+                              <div className="w-12 h-12 rounded-2xl border border-dashed border-slate-300 dark:border-zinc-700 flex items-center justify-center mx-auto text-slate-400">
+                                <ImageIcon className="w-5 h-5 opacity-50" />
+                              </div>
+                              <p className="text-xs font-bold">Sin logotipo configurado</p>
+                              <p className="text-[10px]">Las Smart TVs mostrarán la inicial de tu negocio</p>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Botones de acción */}
+                        <div className="flex items-center gap-2 pt-1">
+                          {currentTenant.logoUrl && (
+                            <button
+                              type="button"
+                              onClick={() => handleSaveLogo('')}
+                              disabled={isSavingLogo}
+                              className="px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-500/10 dark:hover:bg-rose-500/20 dark:text-rose-400 dark:border-rose-500/30 text-xs font-bold transition flex items-center gap-1.5 active:scale-95 shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Eliminar</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleSaveLogo(logoInput.trim())}
+                            disabled={isSavingLogo || isUploadingLogo || logoInput.trim() === (currentTenant.logoUrl || '')}
+                            className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-zinc-950 font-black text-xs transition shadow-lg shadow-amber-500/20 flex items-center justify-center gap-1.5 active:scale-95"
+                          >
+                            <Save className="w-3.5 h-3.5" />
+                            <span>{isSavingLogo ? 'Guardando...' : 'Guardar Logotipo'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* ── COLUMNA DERECHA (1 COL): ACCESOS, SUSCRIPCIÓN Y SEGURIDAD ── */}
+                <div className="space-y-6">
+
+                  {/* 3. ENLACES DIRECTOS DEL NEGOCIO */}
+                  <div className="bg-white dark:bg-[#181a24] p-5 sm:p-6 rounded-3xl border border-slate-200/80 dark:border-white/[0.08] shadow-sm space-y-4">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-500 shrink-0">
+                        <QrCode className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-black text-slate-900 dark:text-white">Accesos Directos</h3>
+                        <p className="text-[11px] text-slate-500 dark:text-zinc-400">Tus direcciones de transmisión</p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5 text-xs">
+                      {/* URL Smart TV */}
+                      <div className="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-bold text-slate-400 dark:text-zinc-500 uppercase tracking-wider flex items-center gap-1">
+                            <Tv className="w-3 h-3 text-amber-500" /> Pantalla Smart TV
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyCode(`${currentOrigin}/tv/${currentTenant.slug}`)}
+                              className="text-[10px] font-bold text-amber-600 dark:text-amber-400 hover:underline"
+                            >
+                              {copiedCode === `${currentOrigin}/tv/${currentTenant.slug}` ? '¡Copiado!' : 'Copiar'}
+                            </button>
+                            <span className="text-slate-300 dark:text-zinc-700">•</span>
+                            <Link
+                              href={`/tv/${currentTenant.slug}`}
+                              target="_blank"
+                              className="text-[10px] font-bold text-slate-600 dark:text-zinc-400 hover:text-amber-500 flex items-center gap-0.5"
+                            >
+                              Abrir <ExternalLink className="w-2.5 h-2.5" />
+                            </Link>
+                          </div>
+                        </div>
+                        <p className="font-mono font-bold text-slate-800 dark:text-zinc-200 truncate text-[11px]">
+                          /tv/{currentTenant.slug}
+                        </p>
+                      </div>
+
+                      {/* URL Menú QR */}
+                      <div className="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-bold text-slate-400 dark:text-zinc-500 uppercase tracking-wider flex items-center gap-1">
+                            <Smartphone className="w-3 h-3 text-emerald-500" /> Catálogo QR Móvil
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyCode(`${currentOrigin}/m/${currentTenant.slug}`)}
+                              className="text-[10px] font-bold text-amber-600 dark:text-amber-400 hover:underline"
+                            >
+                              {copiedCode === `${currentOrigin}/m/${currentTenant.slug}` ? '¡Copiado!' : 'Copiar'}
+                            </button>
+                            <span className="text-slate-300 dark:text-zinc-700">•</span>
+                            <Link
+                              href={`/m/${currentTenant.slug}`}
+                              target="_blank"
+                              className="text-[10px] font-bold text-slate-600 dark:text-zinc-400 hover:text-amber-500 flex items-center gap-0.5"
+                            >
+                              Abrir <ExternalLink className="w-2.5 h-2.5" />
+                            </Link>
+                          </div>
+                        </div>
+                        <p className="font-mono font-bold text-slate-800 dark:text-zinc-200 truncate text-[11px]">
+                          /m/{currentTenant.slug}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 4. CREDENCIALES & PIN DE ACCESO */}
+                  <div className="bg-white dark:bg-[#181a24] p-5 sm:p-6 rounded-3xl border border-slate-200/80 dark:border-white/[0.08] shadow-sm space-y-4">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-500 shrink-0">
+                        <Lock className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-black text-slate-900 dark:text-white">PIN de Administrador</h3>
+                        <p className="text-[11px] text-slate-500 dark:text-zinc-400">Protege el acceso a este panel</p>
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 flex items-center justify-between">
+                      <div>
+                        <span className="text-[10px] font-bold text-slate-400 dark:text-zinc-500 uppercase tracking-wider block">
+                          PIN de 6 dígitos
+                        </span>
+                        <span className="text-xl font-mono font-black tracking-widest text-amber-600 dark:text-amber-400">
+                          {showAdminPin ? (currentTenant.adminPin || '123456') : '••••••'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setShowAdminPin(!showAdminPin)}
+                          className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-600 dark:text-zinc-300 transition"
+                          title={showAdminPin ? 'Ocultar PIN' : 'Mostrar PIN'}
+                        >
+                          {showAdminPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyCode(currentTenant.adminPin || '123456')}
+                          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 text-xs font-bold border border-amber-500/25 transition active:scale-95"
+                        >
+                          {copiedCode === (currentTenant.adminPin || '123456') ? (
+                            <><Check className="w-3.5 h-3.5" /> Copiado</>
+                          ) : (
+                            <><Copy className="w-3.5 h-3.5" /> Copiar</>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {!pinChangeOpen ? (
+                      <button
+                        type="button"
+                        onClick={() => { setPinChangeOpen(true); setNewPinInput(''); setPinError(''); }}
+                        className="w-full py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 text-xs font-bold transition flex items-center justify-center gap-1.5"
+                      >
+                        <Pencil className="w-3.5 h-3.5" /> Cambiar mi PIN
+                      </button>
+                    ) : (
+                      <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2.5">
+                        <label className="text-xs font-bold text-amber-900 dark:text-amber-300 block">
+                          Ingresa tu nuevo PIN (6 dígitos):
+                        </label>
+                        <input
+                          type="password"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={newPinInput}
+                          onChange={(e) => {
+                            setNewPinInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+                            setPinError('');
+                          }}
+                          placeholder="••••••"
+                          className="w-full bg-white dark:bg-zinc-950 border border-amber-400 rounded-xl px-3 py-2 text-base font-mono font-bold tracking-widest text-center focus:outline-none"
+                          autoFocus
+                        />
+                        {pinError && (
+                          <p className="text-[11px] font-bold text-rose-500">{pinError}</p>
+                        )}
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => { setPinChangeOpen(false); setNewPinInput(''); }}
+                            className="flex-1 py-1.5 rounded-xl bg-white hover:bg-slate-100 dark:bg-zinc-800 text-xs font-bold transition text-slate-700 dark:text-zinc-300"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleUpdatePin}
+                            disabled={isChangingPin || newPinInput.length !== 6}
+                            className="flex-1 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-zinc-950 text-xs font-black transition shadow-sm"
+                          >
+                            {isChangingPin ? 'Actualizando...' : 'Guardar PIN'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 5. SUSCRIPCIÓN & RECURSOS ASIGNADOS */}
+                  <div className="bg-white dark:bg-[#181a24] p-5 sm:p-6 rounded-3xl border border-slate-200/80 dark:border-white/[0.08] shadow-sm space-y-4">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-500 shrink-0">
+                        <Zap className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-black text-slate-900 dark:text-white">Suscripción & Capacidad</h3>
+                        <p className="text-[11px] text-slate-500 dark:text-zinc-400">Recursos autorizados para tu negocio</p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 flex items-center justify-between text-xs">
+                        <span className="text-slate-600 dark:text-zinc-400 font-medium">Estado de membresía</span>
+                        <span className={`font-black uppercase text-[10px] px-2 py-0.5 rounded-full border ${
+                          lic.isExpired
+                            ? 'bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-500/10 dark:text-rose-400'
+                            : lic.isPaused
+                            ? 'bg-sky-50 text-sky-700 border-sky-300 dark:bg-sky-500/10 dark:text-sky-400'
+                            : currentTenant.licenseStatus === 'active'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-500/10 dark:text-emerald-400'
+                            : 'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-500/10 dark:text-amber-400'
+                        }`}>
+                          {lic.isExpired ? 'Vencida' : lic.isPaused ? 'Pausada' : currentTenant.licenseStatus === 'active' ? 'Activa' : `Prueba (${lic.daysRemaining}d)`}
+                        </span>
+                      </div>
+
+                      <div className="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 flex items-center justify-between text-xs">
+                        <span className="text-slate-600 dark:text-zinc-400 font-medium flex items-center gap-1.5">
+                          <Tv className="w-3.5 h-3.5 text-blue-500" /> Pantallas Smart TV
+                        </span>
+                        <span className="font-mono font-black text-slate-900 dark:text-white">
+                          {screens.length} / {currentTenant.maxScreens || 3} autorizadas
+                        </span>
+                      </div>
+
+                      <div className="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 flex items-center justify-between text-xs">
+                        <span className="text-slate-600 dark:text-zinc-400 font-medium flex items-center gap-1.5">
+                          <Tag className="w-3.5 h-3.5 text-amber-500" /> Cupo de Banners
+                        </span>
+                        <span className="font-mono font-black text-slate-900 dark:text-white">
+                          {banners.length} / {currentTenant.maxBanners || 5} asignados
+                        </span>
+                      </div>
+
+                      <div className="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 flex items-center justify-between text-xs">
+                        <span className="text-slate-600 dark:text-zinc-400 font-medium flex items-center gap-1.5">
+                          <Package className="w-3.5 h-3.5 text-emerald-500" /> Catálogo Digital
+                        </span>
+                        <span className="font-mono font-black text-slate-900 dark:text-white">
+                          {products.length} productos activos
+                        </span>
+                      </div>
+                    </div>
+
+                    <a
+                      href={getRenewalWhatsAppUrl(currentTenant.businessName, currentTenant.licenseKey)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition active:scale-95"
+                    >
+                      <MessageCircle className="w-4 h-4" /> Solicitar Banners o Pantallas Extra
+                    </a>
+                  </div>
+
+                  {/* 6. BLOQUEAR PANEL */}
+                  <div className="bg-white dark:bg-[#181a24] p-5 sm:p-6 rounded-3xl border border-slate-200/80 dark:border-white/[0.08] shadow-sm space-y-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-zinc-800 flex items-center justify-center text-slate-700 dark:text-zinc-300 shrink-0">
+                        <ShieldCheck className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-black text-slate-900 dark:text-white">Seguridad de la Sesión</h3>
+                        <p className="text-[11px] text-slate-500 dark:text-zinc-400">Control de acceso del navegador</p>
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] text-slate-500 dark:text-zinc-400 leading-snug">
+                      Si compartes este dispositivo o terminaste de editar tu catálogo, bloquea el panel para exigir el PIN de acceso.
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={onLock}
+                      className="w-full py-2.5 rounded-2xl bg-slate-100 hover:bg-rose-50 hover:text-rose-600 dark:bg-zinc-800 dark:hover:bg-rose-500/15 dark:hover:text-rose-400 text-slate-700 dark:text-zinc-300 font-black text-xs border border-slate-200 dark:border-zinc-700 transition flex items-center justify-center gap-2 active:scale-95"
+                    >
+                      <Lock className="w-4 h-4" /> Bloquear Panel de Control
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </main>
       </div>
 
@@ -4078,7 +4850,7 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
         <div className="max-w-xl mx-auto flex items-center justify-around gap-1">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive = activeTab === item.id;
+            const isActive = activeTab === item.id || ((activeTab === 'banners' || activeTab === 'mobile') && item.id === 'marketing');
             return (
               <button
                 key={item.id}
@@ -4206,18 +4978,43 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
 
                 <div className="space-y-3">
                   <div>
-                    <label className="text-xs font-bold text-zinc-300 block mb-1">Departamento / Categoría:</label>
-                    <select
-                      value={prodForm.categoryId}
-                      onChange={(e) => setProdForm({ ...prodForm, categoryId: e.target.value })}
-                      className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-amber-400"
-                    >
-                      {categories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
+                    <label className="text-xs font-bold text-zinc-300 block mb-1">
+                      Departamento / Categoría: <span className="text-rose-400 font-bold">*</span>
+                    </label>
+                    {categories.length === 0 ? (
+                      <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 space-y-2">
+                        <p className="text-xs text-rose-300 font-black flex items-center gap-1.5">
+                          <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                          No tienes ninguna categoría creada aún
+                        </p>
+                        <p className="text-[11px] text-zinc-300 leading-snug">
+                          El sistema no permite crear productos sin antes registrar al menos una categoría o departamento.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProductModalOpen(false);
+                            handleOpenCategoryModal();
+                          }}
+                          className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-xs transition active:scale-95 flex items-center gap-1.5"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Crear Primera Categoría
+                        </button>
+                      </div>
+                    ) : (
+                      <select
+                        value={prodForm.categoryId || categories[0]?.id}
+                        onChange={(e) => setProdForm({ ...prodForm, categoryId: e.target.value })}
+                        className="w-full bg-[#12141c] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-amber-400"
+                        required
+                      >
+                        {categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
 
                   <div>
@@ -4340,7 +5137,7 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                   value={prodForm.imageUrl}
                   onChange={(url) => setProdForm({ ...prodForm, imageUrl: url })}
                   accept="image"
-                  helpText="Toma una foto con tu celular o elige un archivo desde tu dispositivo, o ingresa un enlace web."
+                  helpText="Toma una foto con tu celular o elige una imagen desde tu dispositivo (PNG, JPG o WebP)."
                   required
                 />
 
@@ -4354,7 +5151,8 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black shadow-lg shadow-amber-500/20 transition"
+                    disabled={categories.length === 0}
+                    className="flex-1 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-zinc-950 text-xs font-black shadow-lg shadow-amber-500/20 transition"
                   >
                     {editingProduct ? 'Guardar Cambios' : 'Crear Producto'}
                   </button>

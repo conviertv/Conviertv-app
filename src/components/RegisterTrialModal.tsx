@@ -63,18 +63,18 @@ export function RegisterTrialModal({ isOpen, onClose }: RegisterTrialModalProps)
 
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  // Inicializar PIN aleatorio al abrir
+  // Inicializar PIN aleatorio una sola vez al abrir el modal
   useEffect(() => {
-    if (isOpen && !adminPin) {
-      setAdminPin(generateRandomPin());
-    }
-    if (!isOpen) {
+    if (isOpen) {
+      // Si el campo aún no tiene valor al abrir, generamos uno por defecto
+      setAdminPin((prev) => (prev ? prev : generateRandomPin()));
+    } else {
       // Reset al cerrar si no hubo éxito
       if (!successData) {
         setErrorMsg('');
       }
     }
-  }, [isOpen, adminPin, successData]);
+  }, [isOpen, successData]);
 
   // Actualizar slug automáticamente al escribir el nombre si no ha sido editado a mano
   const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
