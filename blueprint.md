@@ -1,5 +1,5 @@
 # Blueprint — PantallaTV
-<!-- Actualizado: 2026-09-24 12:32 -->
+<!-- Actualizado: 2026-09-25 15:20 -->
 
 ## 1. Qué quiero lograr
 
@@ -18,16 +18,53 @@
 
 ## 2. En qué punto está
 
-Next.js 16 + React 19 + PostgreSQL en producción sobre VPS Hostinger con Coolify. La landing pública de ConvierTV está activa con propuesta comercial, tabla de compatibilidad de Smart TVs y botón directo a WhatsApp. El flujo multi-tenant soporta pantallas en 4 modos (`super`, `banners`, `cadena`, `reproductor`) con guardia de licencia vencida que muestra pantalla en pausa con código QR de renovación y auto-reanudación tras pago. El panel admin cuenta con onboarding interactivo de 3 pasos, panel de métricas con gráfica de escaneos de 30 días y top productos, candado de solo lectura ante expiración y gestión de pantallas. El panel superadmin da de alta clientes, envía credenciales automáticamente vía Resend, activa licencias anuales de 365 días y gestiona cuotas. Todo el proyecto compila con TypeScript en cero errores.
+Next.js 16 + React 19 + PostgreSQL en producción sobre VPS Hostinger con Coolify y Cloudinary CDN para almacenamiento permanente de medios optimizados en WebP. La landing pública de ConvierTV está activa con propuesta comercial, tabla de compatibilidad de Smart TVs y auto-registro de pruebas sin tarjeta de crédito.
+
+**Estado Actual de Componentes Clave:**
+1. **Smart TV (`/tv/[slug]`):** Implementado **Modo Híbrido** de alta gama:
+   - **Reproductor & Live:** Video continuo (archivo subido de hasta 1 min en bucle o transmisión vía YouTube/Live) al 100% pantalla completa edge-to-edge con cápsulas flotantes translúcidas (HUD de cristal para Logo/Nombre en esquina superior izquierda, Reloj digital en superior derecha, Cintillo inferior translúcido y badge QR de menú celular en inferior derecha).
+   - **Menú / Catálogo / Banners / Cadena:** Sin cabecera superior invasiva; 100% de la altura vertical aprovechada para productos. En la base se integra un **Dock Inferior Unificado (`h-14`)** que agrupa Logo, Nombre de pantalla, Ticker dinámico, Reloj y QR móvil.
+   - **Modo Cine & Visibilidad Granular:** Posibilidad de ocultar todos los elementos con la tecla `H` o desde el toolbar flotante auto-ocultable (tras 3.5s de inactividad de mouse). Atajos de teclado dedicados (`H`: Cine/Todo, `B`: Marca, `C`: Reloj, `Q`: QR, `T`: Cintillo, `F`: Pantalla completa) con persistencia en `localStorage` (`ptv_tv_prefs_[slug]`) y soporte de query params (`?hideAll=true`, etc.).
+   - **Vinculación por Código Estricta:** La pantalla de vinculación (`PairingScreen`) incluye botón para pegar código copiado en 1 clic desde el portapapeles. Solo las vistas internas de previsualización en iframe (`preview=true`) omiten la vinculación.
+2. **Panel Admin (`/admin/[slug]`):**
+   - Arquitectura limpia de 5 módulos principales (`Catálogo`, `Smart TVs`, `Marketing`, `Métricas`, `Configuración`) adaptada ergonómicamente para móviles, tablets y desktop.
+   - **Regla estricta de catálogo:** Bloqueo integral que impide crear productos sin contar previamente con al menos una categoría creada (con redirección automática en UI y validación 400 en API).
+   - Selector de medios simplificado: subida directa de imágenes y videos locales desde el dispositivo; opción de URL habilitada exclusivamente para enlaces de YouTube/transmisiones en la plantilla "Reproductor".
+   - Desactivación de rotación innecesaria en "Reproductor" (reproduce en bucle continuo el video o stream).
+3. **Superadmin & Base de Datos:**
+   - Panel superadmin adaptativo con gestión avanzada de suscripciones (renovar +365 días, pausar servicio, eliminar cliente con confirmación de doble paso).
+   - Endpoint utilitario `/api/db/clean` para limpieza y purga segura en cascada. Base de datos y `seed.sql` completamente libres de datos demo o ficticios.
+   - Compilación con TypeScript (`npx tsc --noEmit`) en cero errores y despliegue sincronizado en la rama `main`.
 
 ## 3. Archivos en juego
 
 - `src/app/page.tsx` — Landing pública de venta de ConvierTV (Server Component, propuesta de valor, planes y CTA WhatsApp).
 - `src/app/layout.tsx` — Layout raíz de la app (fuente, metadatos globales).
 - `src/app/globals.css` — Estilos globales Tailwind v4.
-- `src/app/tv/[slug]/page.tsx` — Vista de la Smart TV con 4 modos de display, auto-emparejamiento y pantalla de licencia en pausa.
+- `src/app/tv/[slug]/page.tsx` — Vista de la Smart TV con Modo Híbrido (HUD flotante, Dock inferior unificado, atajos de visibilidad y auto-emparejamiento con pegado de código).
 - `src/app/m/[slug]/` — Vista móvil del cliente (catálogo digital, buscador, promo emergente y registro de escaneos).
-- `src/app/admin/[slug]/page.tsx` — Panel admin por tenant con 6 pestañas, onboarding guiado, gráficas CSS y candado de licencia.
+- `src/app/admin/[slug]/page.tsx` — Panel admin por tenant con 5 pestañas, progressive disclosure, device pill bar, bloqueo de categoría previa y candado de licencia.
+- `src/app/superadmin/page.tsx` — Panel superadmin para gestión de clientes, licencias anuales, cuotas y modal de alta con PIN.
+- `src/app/superadmin/login/` — Login del superadmin con contraseña.
+- `src/app/api/auth/admin/` — API de autenticación admin (validación de PIN de 6 dígitos).
+- `src/app/api/auth/superadmin/` — API de autenticación superadmin (contraseña por env).
+- `src/app/api/screens/route.ts` — CRUD de pantallas (listado y creación).
+- `src/app/api/screens/[id]/` — Operaciones sobre una pantalla individual.
+- `src/app/api/screens/pair/` — Lógica de emparejamiento de TV por código.
+- `src/app/api/screens/activate/` — Activación pública de pantallas desde la Smart TV.
+- `src/app/api/screens/fusion/` — Configuración de fusión de pantallas múltiples.
+- `src/app/api/tenants/route.ts` — CRUD de tenants con cálculo dinámico de estado de licencia.
+- `src/app/api/tenants/[id]/` — PATCH de licencias, cuotas y módulo premium por tenant. DELETE en cascada.
+- `src/app/api/tenants/send-welcome/route.ts` — Envío de correo de bienvenida y credenciales vía Resend con plantilla HTML oscura.
+- `src/app/api/banners/` — CRUD de banners promocionales.
+- `src/app/api/categories/` — CRUD de categorías con soporte de dayparting (horarios).
+- `src/app/api/products/` — CRUD de productos con validación obligatoria de categoría existente.
+- `src/app/api/products/[id]/` — Edición de productos con integridad de categoría.
+- `src/app/api/qr-scan/[tenantId]/route.ts` — Registra escaneo QR en acumulador y en tabla de eventos diarios.
+- `src/app/api/qr-scan/[tenantId]/history/route.ts` — Endpoint que devuelve los escaneos diarios agrupados de los últimos 30 días.
+- `src/app/api/mobile-promo/` — Configuración del popup emergente en la vista móvil.
+- `src/app/api/upload/` — Subida de archivos (imágenes y videos) con persistencia en Cloudinary CDN.
+- `src/app/api/db/clean/route.ts` — Endpoint seguro para vaciado y reseteo completo de datos en desarrollo/producción.
 - `src/app/superadmin/page.tsx` — Panel superadmin para gestión de clientes, licencias anuales, cuotas y modal de alta con PIN.
 - `src/app/superadmin/login/` — Login del superadmin con contraseña.
 - `src/app/api/auth/admin/` — API de autenticación admin (validación de PIN de 6 dígitos).
@@ -70,7 +107,49 @@ Next.js 16 + React 19 + PostgreSQL en producción sobre VPS Hostinger con Coolif
 
 ## 4. Cambios hechos
 
-- [2026-09-25] Purga Total de Datos Demo y Precargados (`src/lib/db/seed.sql`, `src/app/api/db/clean/route.ts`, `src/app/page.tsx`, `src/app/superadmin/page.tsx`):
+- [2026-09-25] Modo Híbrido en Smart TV (`/tv/[slug]`): Dock Inferior Unificado, HUD Flotante, Modo Cine y Controles de Visibilidad Granular:
+  - **Eliminación del 'Chrome Sandwich' y Ruido Cognitivo**: Se eliminó la cabecera fija superior de 85px y todos los textos ruidosos e invasivos (*"Menú en vivo"*, *"Video mostrador"*, *"Precios actualizados al instante"*, *"Servicio Abierto"*), liberando el 100% de la altura vertical de la pantalla para el contenido comercial.
+  - **Plantilla "Reproductor & Live" (Edge-to-Edge 100%)**:
+    - El video (archivo subido directo o enlace de YouTube/transmisión web compatible) se reproduce al 100% de la pantalla sin márgenes ni cabeceras.
+    - **Floating HUD (Cápsulas de cristal traslúcidas)**:
+      - Esquina superior izquierda: Cápsula flotante con el Logo y Nombre del negocio (`bg-black/50 backdrop-blur-md border-white/10`).
+      - Esquina superior derecha: Cápsula con el Reloj en vivo en tipografía monoespaciada amber.
+      - Esquina inferior derecha: Badge flotante con código QR compacto y texto de invitación (*"Menú Celular / Escanea aquí"*).
+      - Base inferior: Cintillo ticker dinámico estilizado sobre fondo translúcido oscuro si está habilitado.
+  - **Plantillas de Menú / Catálogo / Super / Banners / Cadena (Dock Inferior Unificado `h-14`)**:
+    - Sin cabecera superior. Todo el lienzo vertical lo ocupan los productos y categorías.
+    - Base con barra inferior unificada minimalista (`h-14 bg-zinc-950/95 backdrop-blur-md border-t border-zinc-800/80 px-6`):
+      - *Izquierda*: Logo del negocio, nombre comercial y nombre de la pantalla.
+      - *Centro*: Cintillo ticker dinámico integrado en un pill suave.
+      - *Derecha*: Reloj digital en vivo + miniatura de código QR para menú móvil.
+  - **Modo Cine & Control Granular de Visibilidad**:
+    - Estado de visibilidad `uiPrefs` (`hideAll`, `showBrand`, `showClock`, `showQr`, `showTicker`) persistido automáticamente en `localStorage` (`ptv_tv_prefs_[slug]`) para mantenerse tras reiniciar la Smart TV.
+    - Soporte para parámetros en URL (`?hideAll=true`, `?hideClock=true`, `?hideBrand=true`, `?hideQr=true`, `?hideTicker=true`).
+    - **Atajos de teclado en TV o control remoto**:
+      - `H`: **Modo Cine** (Oculta absolutamente todo dejando solo el contenido en pantalla).
+      - `B`: Alternar visibilidad de la **Marca** (Logo/Nombre).
+      - `C`: Alternar visibilidad del **Reloj**.
+      - `Q`: Alternar visibilidad del **Código QR**.
+      - `T`: Alternar visibilidad del **Cintillo Ticker**.
+      - `F`: Pantalla completa (**Fullscreen**).
+    - **Toolbar Flotante de Acciones Rápidas**: Se despliega automáticamente al mover el ratón o tocar la pantalla y se oculta tras 3.5 segundos de inactividad, con botones interactivos para alternar cada elemento visual.
+
+- [2026-09-25] Carga de Medios Simplificada (Archivos Locales), Límite de Video a 1 Minuto y Cero Rotación en Reproductor:
+  - **Eliminación de input URL para subida de archivos**: Se eliminó la pestaña de URL para subida de fotos y videos en el componente `MediaUpload`. Toda imagen o video comercial ahora se carga directamente desde los archivos locales del dispositivo y se almacena en Cloudinary CDN.
+  - **Excepción exclusiva para "Reproductor"**: La opción de ingresar una URL se mantiene de forma estricta y exclusiva para la plantilla "Reproductor", permitiendo enlaces de YouTube o transmisiones web en vivo compatibles.
+  - **Límite de video a 1 minuto**: Se estableció la especificación de video promocional de máximo 1 minuto para reproducción continua en bucle.
+  - **Desactivación de rotación en "Reproductor"**: Al ser un video continuo o señal en vivo, se desactivó el intervalo de rotación/carrusel en esta plantilla tanto en la interfaz de administración como en el motor de la TV.
+
+- [2026-09-25] Botón de Pegar Código en Pantalla de Emparejamiento y Homologación de Enlaces de TV:
+  - En `PairingScreen` de la Smart TV (`/tv/[slug]`), se integró el botón interactivo de pegado rápido desde el portapapeles (`navigator.clipboard.readText()`) con feedback visual (icono de check y mensaje de éxito), facilitando el emparejamiento con el código de 6 caracteres copiado desde el panel.
+  - Se homologaron todos los enlaces de "Abrir TV" en el panel admin para dirigir a `/tv/${slug}` limpio. Se eliminó el parámetro `?screenId=...` que saltaba la pantalla de emparejamiento, restringiendo el bypass únicamente a los iframes de previsualización interna (`preview=true`).
+
+- [2026-09-25] Requisito Obligatorio de Categoría Previa antes de Crear Productos:
+  - **Bloqueo en Frontend**: Si el negocio no cuenta con categorías (`categories.length === 0`), cualquier intento de pulsar "+ Nuevo Producto" es interceptado con un aviso informativo y redirige automáticamente al modal de creación de categoría. En el modal de producto, el botón de guardado se deshabilita si no hay categorías disponibles.
+  - **Validación en Backend**: Endpoints `POST /api/products` y `PATCH /api/products/[id]` validan obligatoriamente que `categoryId` exista y pertenezca al `tenantId`, retornando error HTTP 400 descriptivo en caso contrario.
+
+- [2026-09-25] Endpoint de Purga Segura de Base de Datos (`/api/db/clean`):
+  - Creación del endpoint `POST /api/db/clean` con truncado en cascada (`TRUNCATE ... CASCADE`) de eventos QR, popups móviles, banners, productos, categorías, pantallas y tenants, garantizando que el entorno quede 100% limpio y listo para clientes reales sin residuos de pruebas.
   - **Base de datos 100% limpia**: Se ejecutó la purga en cascada de todos los negocios, pantallas, productos, banners y eventos QR falsos (quedando en 0 registros en PostgreSQL).
   - **Vaciado de `seed.sql`**: Se eliminaron todas las inserciones de prueba (`tacos-el-guero`, `burger-lab`, imágenes precargadas de Unsplash, métricas simuladas de escaneos y productos demo) para que ninguna inicialización futura vuelva a inyectar datos ficticios.
   - **Eliminación de botones de restauración demo**: Se retiraron los accesos a "Restaurar Demo" en el panel de SuperAdmin y en la landing page para garantizar que el sistema opere exclusivamente con cuentas y datos reales.
@@ -203,9 +282,33 @@ Next.js 16 + React 19 + PostgreSQL en producción sobre VPS Hostinger con Coolif
 
 ## 5. Intentos fallidos — no repetir
 
+1. **Anti-patrón de 'Chrome Sandwich' en Smart TVs**:
+   - *Error*: Mantener una cabecera fija de 85px en la parte superior con textos redundantes ("Menú en vivo", "Servicio Abierto", "Precios al instante") combinada con cintillo ticker en la base y tarjetas flotantes.
+   - *Impacto*: A una distancia de visualización comercial (2 a 5 metros), esto recorta drásticamente el espacio vertical del video o productos y genera sobrecarga visual en el comensal.
+   - *Solución*: Modo Híbrido inteligente. En "Reproductor": 100% de pantalla completa con cápsulas de cristal (HUD flotante) en las esquinas. En plantillas de Menú: cabecera superior eliminada y Dock Inferior Unificado de 56px (`h-14`) que consolida marca, ticker, reloj y QR.
+
+2. **Enlaces directos a TV con omisión del emparejamiento**:
+   - *Error*: Añadir `?screenId=...` en los botones de "Abrir TV" del panel administrativo.
+   - *Impacto*: Salta indebidamente la pantalla de vinculación en un televisor real sin exigir el código de emparejamiento de 6 caracteres.
+   - *Solución*: Todos los enlaces a TV deben apuntar estrictamente a `/tv/${slug}` limpio. El bypass de emparejamiento solo está autorizado para previsualizaciones internas en iframes del panel admin con `?preview=true`.
+
+3. **Productos huérfanos sin categoría asignada**:
+   - *Error*: Permitir la creación de productos cuando el negocio aún no tiene categorías creadas, o admitir `categoryId` nulo/vacío.
+   - *Impacto*: Genera productos invisibles en las plantillas de TV y descompone la navegación por departamentos en el menú móvil QR.
+   - *Solución*: Bloqueo estricto dual (UI frontend que intercepta y redirige al modal de categoría + validación 400 en API `POST /api/products`).
+
+4. **Rotación de carrusel sobre la plantilla "Reproductor & Live"**:
+   - *Error*: Aplicar intervalos de cambio de diapositivas (`carouselIntervalSeconds`) sobre videos en bucle continuo o directos de YouTube.
+   - *Impacto*: Interrumpe el buffer del video, reinicia la reproducción de manera caótica y produce parpadeos negros en el navegador del televisor.
+   - *Solución*: La plantilla Reproductor es para 1 solo video promocional continuo (hasta 1 min en bucle) o stream web. La rotación temporal queda estrictamente desactivada.
+
 ## 6. Siguientes pasos
 
-1. **Configurar variables de entorno en producción** — cargar `RESEND_API_KEY`, `RESEND_FROM_EMAIL` y `NEXT_PUBLIC_APP_URL` en `.env.production` y en el panel de Coolify para activar el envío de correos.
-2. **Ejecutar migraciones pendientes en producción** — correr `scripts/run_qr_events_migration.js` y `scripts/run_screens_fusion_migration.js` en el VPS.
-3. **Personalización visual de marca en la TV** — permitir en `src/app/admin/[slug]/page.tsx` definir color de acento y logotipo para las plantillas de TV `super` y `banners`.
-4. **Verificación de emparejamiento de TV en tiempo real** — optimizar en `src/app/tv/[slug]/page.tsx` la pantalla de emparejamiento con reintento automático y detección visual instantánea.
+1. **Configurar variables de entorno en producción**:
+   - Verificar y cargar `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL` y `NEXT_PUBLIC_APP_URL` en el panel de Coolify / entorno VPS.
+2. **Validación en hardware físico de Smart TVs**:
+   - Probar en navegadores nativos de Smart TVs populares (Samsung Tizen, LG webOS, Android TV / Google TV, Fire OS) el comportamiento del Modo Cine, auto-ocultación del cursor/toolbar y fluidez del video de 1 minuto en bucle edge-to-edge.
+3. **Optimización de rendimiento para catálogos extensos**:
+   - Verificar la paginación y renderizado cuando un restaurante o tienda supera los 50-100 productos en rotación de TV y vistas multipantalla fusionadas (`category_split`).
+4. **Verificación de emparejamiento de TV en tiempo real**:
+   - Explorar WebSockets o Server-Sent Events (SSE) para que al autorizar una pantalla desde el móvil o panel admin, la Smart TV se empareje en menos de 1 segundo sin esperar el ciclo de polling de 30 segundos.
