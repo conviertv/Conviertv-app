@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
+import { createSessionToken } from '@/lib/auth';
 
 const SUPERADMIN_PASSWORD = process.env.SUPERADMIN_PASSWORD ?? '';
 
@@ -19,9 +20,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Contraseña incorrecta' }, { status: 401 });
     }
 
+    const token = createSessionToken({ role: 'superadmin' });
     const res = NextResponse.json({ ok: true });
     // Cookie de sesión superadmin — 24 horas
-    res.cookies.set('ptv_superadmin', 'ok', {
+    res.cookies.set('ptv_superadmin', token, {
       httpOnly: true,
       sameSite: 'lax',
       path: '/superadmin',

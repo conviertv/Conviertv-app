@@ -9,14 +9,14 @@ function newId(): string {
   return 'id-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
 }
 
-// Lista pura de columnas con alias camelCase (SIN "FROM tabla")
+// Lista pura de columnas con alias camelCase (SIN "FROM tabla" ni datos confidenciales como admin_pin)
 const TENANT_SELECT_COLS = `
   id, license_key as "licenseKey", slug, business_name as "businessName",
   logo_url as "logoUrl", owner_email as "ownerEmail", phone, currency,
   license_status as "licenseStatus", trial_ends_at as "trialEndsAt",
   license_expires_at as "licenseExpiresAt", max_screens as "maxScreens",
   max_banners as "maxBanners", is_premium_enabled as "isPremiumEnabled",
-  total_qr_scans as "totalQrScans", admin_pin as "adminPin", created_at as "createdAt"`;
+  total_qr_scans as "totalQrScans", created_at as "createdAt"`;
 
 export const SCREEN_SELECT_COLS = `
   id, tenant_id as "tenantId", screen_name as "screenName",
@@ -104,7 +104,7 @@ export async function createTenant(
       data.adminPin ?? '000000',
     ],
   );
-  return rows[0];
+  return { ...rows[0], adminPin: data.adminPin };
 }
 
 const TENANT_COL_MAP: Record<string, string> = {

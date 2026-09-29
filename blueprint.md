@@ -107,6 +107,62 @@ Next.js 16 + React 19 + PostgreSQL en producción sobre VPS Hostinger con Coolif
 
 ## 4. Cambios hechos
 
+- [2026-09-29] Fase 3: Resiliencia de Smart TV y Experiencia Omnicanal (`/api/tv/sync`, `src/app/tv/[slug]/page.tsx`, `src/app/m/[slug]/page.tsx`):
+  - **Endpoint Consolidado de Sincronización para Smart TVs (`/api/tv/sync/route.ts`)**:
+    - Se creó un endpoint unificado de alto rendimiento que recibe `?slug=xxx` y opcionalmente `?screenId=yyy`.
+    - Resuelve en una sola petición HTTP paralela en DB: `{ tenant, screens, products, categories, banners, fusionGroups }`.
+    - Sanitiza completamente el objeto `tenant` eliminando cualquier posible fuga de `adminPin`.
+    - Incorpora telemetría automática de pulso en vivo (`last_ping_at = NOW()`) por pantalla de forma asíncrona no bloqueante.
+    - Se eliminó el overhead de 5 llamadas HTTP separadas en cada ciclo de polling de la Smart TV en `src/app/tv/[slug]/page.tsx`.
+  - **Modo Offline Grace & Arranque Instantáneo en Smart TV**:
+    - Se implementó persistencia en `localStorage` (`ptv_tv_cache_[slug]`) con el snapshot íntegro de la cartelera comercial.
+    - En caso de caída de WiFi, inestabilidad de red o interrupción del servidor, la Smart TV no colapsa ni muestra alertas de error; continúa proyectando de forma continua e ininterrumpida desde la caché local mientras reintenta la sincronización en segundo plano.
+    - Hidratación inicial inmediata en montaje: la Smart TV arranca en 0 segundos mostrando el contenido de inmediato tras encendidos o reinicios eléctricos.
+  - **Prevención de Fugas de Memoria en Transmisión 24/7**:
+    - Auditoría y saneamiento estricto de listeners (`mousemove`, `keydown`), intervalos de rotación (`setInterval`), timeouts de ocultamiento y desmontaje seguro de iframes y videos en `src/app/tv/[slug]/page.tsx`.
+  - **Optimización Omnicanal del Menú QR Móvil (`src/app/m/[slug]/page.tsx`)**:
+    - Optimización de imágenes de productos, banners y logos con transformación Cloudinary `f_auto,q_auto,w_*` y directiva de carga diferida `loading="lazy"`.
+    - Integración de canal directo de WhatsApp: botón flotante persistente para ordenar y botón contextual en cada platillo del menú para enviar el pedido formateado con precio y nombre comercial directamente al WhatsApp del negocio (`tenant.phone`).
+
+- [2026-09-29] Fase 2: Unificación DDL & Modularización Arquitectónica del Panel Admin (`src/app/admin/[slug]/page.tsx` y `src/components/admin/tabs/`):
+  - **Unificación DDL Idempotente y Declarativa**:
+    - Se incorporó formalmente la tabla `qr_scan_events` y su índice de búsqueda temporal en el esquema maestro `src/lib/db/schema.sql`.
+    - Se refactorizó `scripts/migrate.js` para ejecutar parches de compatibilidad idempotentes (`ADD COLUMN IF NOT EXISTS`, `CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`) eliminando la fragmentación de scripts de migración dispersos.
+  - **Desacople & Modularización del Panel Admin**:
+    - Se desmanteló el monolito `src/app/admin/[slug]/page.tsx` (~5,758 líneas) extrayendo el 100% de la lógica visual y de interacción de las 5 pestañas a componentes dedicados en `src/components/admin/tabs/`:
+      1. `CatalogTab.tsx`: Productos, Departamentos/Categorías, Dayparting/Turnos con acordeón, reordenamiento interactivo con `@dnd-kit`, validación previa de categorías requeridas y buscador responsivo.
+      2. `ScreensTab.tsx`: Device Pill Bar para selección rápida de TVs, sub-pestañas (`Contenido a Proyectar` y `Dispositivo & Red`), selector de 4 plantillas visuales, filtros por departamento, subida de video y live streams, marquesina, toggle de QR, orientación (16:9 / 9:16), emparejamiento con código y vista previa en tiempo real con `ScaledTvPreview`.
+      3. `MarketingTab.tsx`: Banners publicitarios con soporte multi-orientación, subida de medios y carrusel reordenable, y configuración del Pop-up promocional emergente con QR del catálogo móvil.
+      4. `StatsTab.tsx`: Métricas en vivo con gráfico de barras de escaneos de los últimos 30 días, KPIs de actividad, top de productos más visualizados y resumen de licencia.
+      5. `SettingsTab.tsx`: Configuración integral del negocio, subida y ajuste de dimensiones de logotipo comercial con previsualización dual, cambio seguro de PIN con validación de 6 dígitos, detalles de licencia y candado de bloqueo de sesión.
+    - Se creó el barrel de re-exportación `src/components/admin/tabs/index.ts`.
+  - **Diseño Ergonómico y Tokens Semánticos Duales**:
+    - Se aplicó estrictamente la guía `DESIGN_SYSTEM.md` en todos los componentes extraídos, garantizando compatibilidad total con tema claro y oscuro (sin `bg-[#181a24]` hardcodeado sin variante clara, utilizando tokens `bg-white dark:bg-[#181a24]`, `text-zinc-900 dark:text-white`, `border-zinc-200 dark:border-white/[0.08]` y Brand Amber `#f59e0b`).
+  - **Reducción de Deuda Técnica y Cero Errores TypeScript**:
+    - El archivo monolítico `src/app/admin/[slug]/page.tsx` se redujo en más de 2,500 líneas de código, conservando únicamente la orquestación de estado, el header superior de navegación y los diálogos modales.
+    - Compilación estricta con TypeScript (`npx tsc --noEmit`) validada con 0 errores.
+
+- [2026-09-29] Fase 1: Blindaje de Seguridad Integral y Sanidad de APIs (`src/lib/auth.ts`, `src/proxy.ts`, `src/lib/db/queries.ts`, `src/app/api/auth/`, `src/app/api/db/`, `src/app/api/screens/`):
+  - **Eliminación de Endpoints Destructivos y Huérfanos**:
+    - Se eliminó permanentemente `src/app/api/db/clean/route.ts` para erradicar el riesgo crítico de borrado no autorizado de la base de datos vía `TRUNCATE CASCADE`.
+    - Se eliminó el endpoint huérfano e inseguro `src/app/api/screens/pair/route.ts` (sustituido completamente por `/api/screens/activate`).
+  - **Protección Criptográfica de Endpoints DB Internos**:
+    - Endpoints `/api/db/init` y `/api/db/migrate` ahora exigen validación obligatoria contra `DB_INTERNAL_SECRET` (vía header `x-db-secret` o query param `secret`).
+    - En `/api/db/migrate` se eliminó la fuga de PINs y datos sensibles (`SELECT id, slug, admin_pin...`), reportando únicamente conteos numéricos anónimos.
+  - **Cierre Total de Fuga de PINs de Administrador**:
+    - Se eliminó `admin_pin as "adminPin"` de la constante `TENANT_SELECT_COLS` en `src/lib/db/queries.ts`. Las consultas públicas de tenants consumidas por `/tv/[slug]` y `/m/[slug]` ya no exponen el PIN del dueño.
+    - La interfaz `Tenant` en `src/lib/types.ts` ahora marca `adminPin?: string` como opcional y protegido.
+    - Se actualizó `send-welcome` para obtener el PIN de forma aislada en backend para el correo inicial.
+  - **Autenticación con Firmas Criptográficas HMAC-SHA256**:
+    - Se creó el módulo `src/lib/auth.ts` con funciones de firma y verificación de tokens basadas en HMAC-SHA256 con protección contra ataques de temporización (`crypto.timingSafeEqual`).
+    - Se sustituyeron las cookies estáticas inseguras (`'ok'`) en `/api/auth/superadmin`, `/api/auth/admin`, `src/proxy.ts` y `/api/screens/[id]/unpair` por tokens firmados con caducidad.
+  - **Corrección de Límite en Fusión de Pantallas (Videowalls)**:
+    - En `src/app/api/screens/fusion/route.ts`, se amplió la validación permitiendo grupos de 2 a 4 pantallas, habilitando oficialmente la fusión cuádruple (`quad_left`, etc.).
+  - **Depuración de UI**:
+    - Se eliminaron las sugerencias obsoletas en mensajes de error que invitaban a visitar `/api/db/init` en `src/app/tv/[slug]/page.tsx` y `src/app/admin/[slug]/page.tsx`.
+    - Se tipó de forma resiliente el layout raíz `src/app/layout.tsx` sin dependencia frágil de tipos autogenerados.
+    - Compilación con TypeScript (`npx tsc --noEmit`) en 0 errores.
+
 - [2026-09-25] Modo Híbrido en Smart TV (`/tv/[slug]`): Dock Inferior Unificado, HUD Flotante, Modo Cine y Controles de Visibilidad Granular:
   - **Eliminación del 'Chrome Sandwich' y Ruido Cognitivo**: Se eliminó la cabecera fija superior de 85px y todos los textos ruidosos e invasivos (*"Menú en vivo"*, *"Video mostrador"*, *"Precios actualizados al instante"*, *"Servicio Abierto"*), liberando el 100% de la altura vertical de la pantalla para el contenido comercial.
   - **Plantilla "Reproductor & Live" (Edge-to-Edge 100%)**:
@@ -256,6 +312,10 @@ Next.js 16 + React 19 + PostgreSQL en producción sobre VPS Hostinger con Coolif
       2. `[ ⚙️ Dispositivo & Red ]`: Enfocada en soporte y hardware (código de emparejamiento con copiado en 1 clic, botón de abrir en navegador, toggle de orientación horizontal/vertical, renombrado y desvinculación segura).
   - **Integridad Técnica**: Se mantuvieron intactos el 100% de los handlers, llamadas a API, estados de React y procesos en segundo plano. Cero errores de TypeScript (`npx tsc --noEmit`).
 - [2026-09-25] Botón para Pegar Código de Emparejamiento en `src/app/tv/[slug]/page.tsx`: Se añadió la función y el botón interactivo de pegado rápido desde el portapapeles (`navigator.clipboard.readText()`) en la pantalla de vinculación de Smart TV (`PairingScreen`). Ahora el usuario, tras copiar el código con 1 clic en el panel de administración, puede hacer clic en el botón de pegar (icono en el campo de texto y botón con texto aclaratorio) para rellenar automáticamente el código sin tener que teclearlo manualmente.
+- [2026-09-29] UX Feedback & Indicadores Visuales de Progreso en Panel Admin (`src/app/admin/[slug]/page.tsx`):
+  1. **Barra Superior de Progreso (Top Loading Bar)**: Implementada una barra fija de 1px a lo largo de toda la parte superior (`fixed top-0 left-0 right-0 h-1 z-[100] bg-amber-500 shadow-[0_0_12px_#f59e0b] animate-pulse pointer-events-none`) activada de forma síncrona en operaciones asíncronas (`globalLoading`, `isSavingCategory`, `isSavingProduct`, `isSavingSchedule`, `updatingScreen`).
+  2. **Estados de Carga en Botones de Guardado**: En `ProductModal`, `CategoryModal` y `ScheduleModal` los botones de envío muestran retroalimentación inmediata al hacer clic: estado deshabilitado (`disabled`), icono de spinner `<Loader2 className="animate-spin" />` y texto "Guardando...".
+  3. **Cierre Inmediato de Modales y Elevación de Toast**: Se corrigió el congelamiento de modales. Al recibir `res.ok`, el modal se cierra instantáneamente (`setModalOpen(false)`), se dispara la notificación toast y la recarga de datos (`loadData()`) continúa en segundo plano con control de errores en bloque `try/catch/finally`. El toast de feedback fue elevado a `z-[100]` con duración extendida de 4 segundos para garantizar visibilidad total sobre cualquier backdrop.
 - [2026-09-25] Ajuste en Plantilla "Reproductor & Live" y Desactivación de Rotación: En `src/app/admin/[slug]/page.tsx` se adaptó la configuración de la pantalla para ocultar el selector de tiempo de rotación cuando la plantilla activa es "Reproductor", mostrando un aviso indicando que la rotación no aplica debido a que reproduce de forma continua un video (hasta 1 min en bucle) o enlace web. En `src/app/tv/[slug]/page.tsx` se eliminaron los ciclos de Picture-in-Picture (PiP) e interrupciones de rotación de productos, permitiendo que la plantilla "Reproductor" reproduzca a pantalla completa tanto videos subidos directamente desde el dispositivo como transmisiones de YouTube / enlaces web.
 - [2026-09-22] Corrección de Error SQL en Vinculación de Pantallas en `src/app/api/screens/activate/route.ts` y `src/lib/db/queries.ts`: Solucionado el error `"Syntax error at or near 'FROM'"` al emparejar una Smart TV. La constante local `SCREEN_COLS` incluía la cláusula `FROM screens` al final y se concatenaba directamente tras `RETURNING`, generando un query inválido (`UPDATE screens ... RETURNING ... FROM screens`). Se exportó `SCREEN_SELECT_COLS` centralizado desde `src/lib/db/queries.ts` con todas las columnas estándar de pantalla (incluyendo fusión y categoría asignada) y se corrigió la consulta `UPDATE screens ... RETURNING` y `SELECT ... JOIN tenants`.
 - [2026-09-22] Ocultación Automática y Persistente del Onboarding en `src/app/admin/[slug]/page.tsx`: Corregido el bloque de progreso de "Primeros pasos". Si el usuario ya completó las 3 tareas básicas (categoría creada, producto creado y pantalla emparejada), el bloque no se renderiza (`allDone === true` retorna `null`) y se persiste de forma permanente en `localStorage` (`onboarding-completed-${tenantId}`) para que no vuelva a aparecer en futuras sesiones. Igualmente, si el usuario descarta manualmente el bloque con la "X", se guarda en `localStorage` además de `sessionStorage`.

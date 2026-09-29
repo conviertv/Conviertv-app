@@ -40,7 +40,7 @@ export interface Tenant {
   maxBanners: number;
   isPremiumEnabled: boolean; // Habilita CADENA y REPRODUCTOR
   totalQrScans: number;
-  adminPin: string;          // PIN de 6 dígitos para acceso al panel admin
+  adminPin?: string;         // PIN de 6 dígitos para acceso al panel admin (protegido)
   createdAt: string;
   isLicenseExpired?: boolean; // Calculado dinámicamente según fechas
 }

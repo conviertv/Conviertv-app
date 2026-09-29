@@ -103,6 +103,13 @@ CREATE TABLE IF NOT EXISTS mobile_promo_configs (
     popup_button_text VARCHAR(100) DEFAULT 'Aprovechar Promo'
 );
 
+-- 7. QR_SCAN_EVENTS (Eventos individuales para analítica temporal de 30 días)
+CREATE TABLE IF NOT EXISTS qr_scan_events (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id VARCHAR(64) NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    scanned_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- Indices de consulta rapida
 CREATE INDEX IF NOT EXISTS idx_tenants_slug ON tenants(slug);
 CREATE INDEX IF NOT EXISTS idx_screens_tenant ON screens(tenant_id);
@@ -111,3 +118,4 @@ CREATE INDEX IF NOT EXISTS idx_categories_tenant ON categories(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_products_tenant ON products(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id);
 CREATE INDEX IF NOT EXISTS idx_banners_tenant ON promo_banners(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_qr_events_tenant_date ON qr_scan_events(tenant_id, scanned_at DESC);

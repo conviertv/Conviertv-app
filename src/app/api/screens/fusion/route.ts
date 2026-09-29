@@ -13,8 +13,8 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'fuse') {
-      if (!Array.isArray(screenIds) || screenIds.length < 2 || screenIds.length > 3) {
-        return NextResponse.json({ error: 'Se requieren exactamente 2 o 3 pantallas para fusionar' }, { status: 400 });
+      if (!Array.isArray(screenIds) || screenIds.length < 2 || screenIds.length > 4) {
+        return NextResponse.json({ error: 'Se requieren entre 2 y 4 pantallas para fusionar' }, { status: 400 });
       }
       const updatedScreens = await fuseScreens(tenantId, screenIds, layout || 'complementary');
       return NextResponse.json({ success: true, screens: updatedScreens });

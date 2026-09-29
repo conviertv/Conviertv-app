@@ -19,7 +19,11 @@ export const metadata: Metadata = {
   description: "Plataforma de menú digital interactivo y sincronización de pantallas de TV.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
   return (
     <html
       lang="es"

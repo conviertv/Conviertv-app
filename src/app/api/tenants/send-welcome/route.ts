@@ -43,13 +43,20 @@ export async function POST(req: NextRequest) {
     const menuUrl   = `${APP_URL}/m/${tenant.slug}`;
     const tvUrl     = `${APP_URL}/tv/${tenant.slug}`;
 
+    // Obtener PIN de forma interna y aislada para el correo de credenciales
+    const pinRows = await queryDb<{ admin_pin: string }>(
+      `SELECT admin_pin FROM tenants WHERE id = $1`,
+      [tenantId],
+    );
+    const adminPin = pinRows[0]?.admin_pin ?? '123456';
+
     const html = buildEmailHtml({
       businessName:  tenant.businessName,
       ownerEmail:    tenant.ownerEmail,
       adminUrl,
       menuUrl,
       tvUrl,
-      adminPin:      tenant.adminPin,
+      adminPin,
       pairingCode:   firstScreen?.pairing_code ?? null,
       screenName:    firstScreen?.screen_name ?? null,
       licenseStatus: tenant.licenseStatus,

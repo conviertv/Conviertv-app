@@ -1,8 +1,8 @@
 export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
-import { unpairScreen, getScreenById } from '@/lib/db/queries';
-import { getTenantBySlug } from '@/lib/db/queries';
+import { unpairScreen, getScreenById, getTenantBySlug } from '@/lib/db/queries';
+import { verifySessionToken } from '@/lib/auth';
 
 // DELETE /api/screens/[id]/unpair?slug=xxx
 // Desempareja una TV, liberando el slot. Requiere sesión admin.
@@ -15,9 +15,9 @@ export async function DELETE(
     const slug = req.nextUrl.searchParams.get('slug');
     if (!slug) return NextResponse.json({ error: 'slug requerido' }, { status: 400 });
 
-    // Verificar sesión admin
+    // Verificar sesión admin con token firmado
     const sessionCookie = req.cookies.get(`ptv_admin_${slug}`);
-    if (!sessionCookie || sessionCookie.value !== 'ok') {
+    if (!sessionCookie || !verifySessionToken(sessionCookie.value, 'admin', slug)) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
 

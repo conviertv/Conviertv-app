@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminPin } from '@/lib/db/queries';
+import { createSessionToken, verifySessionToken } from '@/lib/auth';
 
 // POST /api/auth/admin
 // body: { slug: string; pin: string }
@@ -18,9 +19,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'PIN incorrecto' }, { status: 401 });
     }
 
+    const token = createSessionToken({ role: 'admin', slug });
     const res = NextResponse.json({ ok: true });
     // Cookie de sesión admin por slug — 7 días
-    res.cookies.set(`ptv_admin_${slug}`, 'ok', {
+    res.cookies.set(`ptv_admin_${slug}`, token, {
       httpOnly: true,
       sameSite: 'lax',
       path: `/admin/${slug}`,
@@ -33,12 +35,14 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// HEAD /api/auth/admin?slug=xxx → 200 si sesión activa, 401 si no
+// HEAD /api/auth/admin?slug=xxx → 200 si sesión activa y firma válida, 401 si no
 export async function HEAD(req: NextRequest) {
   const slug = req.nextUrl.searchParams.get('slug');
   if (!slug) return new Response(null, { status: 400 });
   const session = req.cookies.get(`ptv_admin_${slug}`);
-  if (session && session.value === 'ok') return new Response(null, { status: 200 });
+  if (session && verifySessionToken(session.value, 'admin', slug)) {
+    return new Response(null, { status: 200 });
+  }
   return new Response(null, { status: 401 });
 }
 

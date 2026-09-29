@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { verifySessionToken } from '@/lib/auth';
 
 // Proxy middleware Next.js 16 para protección de rutas y guardias de control
 export function proxy(request: NextRequest) {
@@ -13,7 +14,8 @@ export function proxy(request: NextRequest) {
   // 2. Proteger todo lo que empiece con /superadmin
   if (pathname.startsWith('/superadmin')) {
     const session = request.cookies.get('ptv_superadmin');
-    if (!session || session.value !== 'ok') {
+    const isValid = session ? verifySessionToken(session.value, 'superadmin') : false;
+    if (!isValid) {
       const loginUrl = new URL('/superadmin/login', request.url);
       return NextResponse.redirect(loginUrl);
     }

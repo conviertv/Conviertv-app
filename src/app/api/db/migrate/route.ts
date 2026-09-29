@@ -1,9 +1,25 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { getDbPool } from "@/lib/db/client";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+function isAuthorized(req: NextRequest): boolean {
+  const secretParam = req.nextUrl.searchParams.get("secret");
+  const headerSecret = req.headers.get("x-db-secret");
+  const internalSecret = process.env.DB_INTERNAL_SECRET;
+
+  if (!internalSecret) return false;
+  return secretParam === internalSecret || headerSecret === internalSecret;
+}
+
+export async function GET(req: NextRequest) {
+  if (!isAuthorized(req)) {
+    return NextResponse.json(
+      { success: false, error: "Acceso no autorizado. Este endpoint está protegido." },
+      { status: 403 }
+    );
+  }
+
   const pool = getDbPool();
   if (!pool) {
     return NextResponse.json(
@@ -35,7 +51,7 @@ export async function GET() {
       ALTER TABLE screens ALTER COLUMN is_paired SET DEFAULT FALSE;
     `);
 
-    // 4. Agregar columnas de fusión multipantalla (Díptico / Tríptico)
+    // 4. Agregar columnas de fusión multipantalla (Díptico / Tríptico / Cuarteto)
     await client.query(`
       ALTER TABLE screens
         ADD COLUMN IF NOT EXISTS fusion_group_id VARCHAR(64),
@@ -44,20 +60,28 @@ export async function GET() {
         ADD COLUMN IF NOT EXISTS assigned_category_id VARCHAR(64);
     `);
 
-    // 5. Actualizar PIN del tenant demo si existe
+    // 5. Crear tabla qr_scan_events si no existe
     await client.query(`
-      UPDATE tenants SET admin_pin = '123456' WHERE slug = 'tacos-el-guero' AND admin_pin = '000000';
+      CREATE TABLE IF NOT EXISTS qr_scan_events (
+        id BIGSERIAL PRIMARY KEY,
+        tenant_id VARCHAR(64) NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+        scanned_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_qr_events_tenant_date
+        ON qr_scan_events (tenant_id, scanned_at DESC);
     `);
 
-    // Consultar verificación
-    const tenantsCheck = await client.query(`SELECT id, slug, admin_pin, max_screens FROM tenants`);
-    const screensCheck = await client.query(`SELECT id, screen_name, pairing_code, is_paired, paired_at FROM screens`);
+    // Consultar verificación sin exponer datos sensibles (solo conteos)
+    const tenantsCheck = await client.query(`SELECT COUNT(*)::int as count FROM tenants`);
+    const screensCheck = await client.query(`SELECT COUNT(*)::int as count FROM screens`);
 
     return NextResponse.json({
       success: true,
-      message: "Migración de autenticación y vinculación aplicada correctamente.",
-      tenants: tenantsCheck.rows,
-      screens: screensCheck.rows,
+      message: "Migración aplicada correctamente.",
+      counts: {
+        tenants: tenantsCheck.rows[0]?.count ?? 0,
+        screens: screensCheck.rows[0]?.count ?? 0,
+      },
     });
   } catch (error: any) {
     return NextResponse.json(
@@ -72,6 +96,6 @@ export async function GET() {
   }
 }
 
-export async function POST() {
-  return GET();
+export async function POST(req: NextRequest) {
+  return GET(req);
 }

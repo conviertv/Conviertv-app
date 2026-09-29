@@ -12,8 +12,19 @@ import {
   Tv,
   Flame,
   ArrowRight,
+  MessageCircle,
+  Phone,
 } from 'lucide-react';
 import { ThemeToggle } from '@/lib/theme';
+
+// Helper para optimizar imágenes servidas a través de Cloudinary CDN o fallback nativo
+function getOptimizedImageUrl(url?: string, width = 400): string {
+  if (!url) return '';
+  if (url.includes('res.cloudinary.com') && url.includes('/upload/')) {
+    return url.replace('/upload/', `/upload/f_auto,q_auto,w_${width}/`);
+  }
+  return url;
+}
 
 export default function ClientMenuPage() {
   const routeParams = useParams<{ slug: string }>();
@@ -102,6 +113,27 @@ export default function ClientMenuPage() {
     fetch(`/api/products/${p.id}/view`, { method: 'POST' }).catch(() => {});
   };
 
+  // Enlace directo a WhatsApp si el negocio cuenta con teléfono registrado
+  const whatsappUrl = useMemo(() => {
+    if (!tenant?.phone) return null;
+    const clean = tenant.phone.replace(/\D/g, '');
+    if (!clean) return null;
+    const full = clean.startsWith('52') ? clean : `52${clean}`;
+    return `https://wa.me/${full}?text=${encodeURIComponent(
+      `¡Hola ${tenant.businessName}! Estoy viendo su menú digital y me gustaría hacer un pedido.`
+    )}`;
+  }, [tenant]);
+
+  const orderWhatsappUrl = useMemo(() => {
+    if (!tenant?.phone || !selectedProduct) return null;
+    const clean = tenant.phone.replace(/\D/g, '');
+    if (!clean) return null;
+    const full = clean.startsWith('52') ? clean : `52${clean}`;
+    return `https://wa.me/${full}?text=${encodeURIComponent(
+      `¡Hola ${tenant.businessName}! Quisiera ordenar: *${selectedProduct.name}* ($${Number(selectedProduct.price).toFixed(2)}) desde su menú digital.`
+    )}`;
+  }, [tenant, selectedProduct]);
+
   if (!tenant) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-white flex items-center justify-center p-6 text-center">
@@ -118,8 +150,9 @@ export default function ClientMenuPage() {
           <div className="flex items-center gap-3.5 min-w-0">
             {tenant.logoUrl ? (
               <img
-                src={tenant.logoUrl}
+                src={getOptimizedImageUrl(tenant.logoUrl, 120)}
                 alt={tenant.businessName}
+                loading="lazy"
                 className="w-14 h-14 rounded-2xl object-contain p-1 bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 shadow-sm flex-shrink-0"
               />
             ) : (
@@ -238,7 +271,12 @@ export default function ClientMenuPage() {
                 className="w-36 flex-shrink-0 bg-white dark:bg-zinc-900/95 border border-amber-500/30 dark:border-amber-500/25 hover:border-amber-500 rounded-2xl p-2.5 shadow-sm dark:shadow-md cursor-pointer transition active:scale-95 group"
               >
                 <div className="relative w-full h-24 rounded-xl overflow-hidden mb-2 bg-slate-100 dark:bg-zinc-800">
-                  <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
+                  <img
+                    src={getOptimizedImageUrl(p.imageUrl, 300)}
+                    alt={p.name}
+                    loading="lazy"
+                    className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
+                  />
                   {p.badge ? (
                     <span className="absolute top-1.5 right-1.5 bg-amber-500 text-zinc-950 text-[8px] font-black uppercase px-1.5 py-0.5 rounded shadow">
                       {p.badge}
@@ -280,8 +318,9 @@ export default function ClientMenuPage() {
               className="flex items-center gap-3 p-3 bg-white dark:bg-zinc-900/90 rounded-2xl border border-slate-200/80 dark:border-zinc-800/80 shadow-sm cursor-pointer hover:border-amber-500/40 dark:hover:border-zinc-700 transition active:scale-[0.99]"
             >
               <img
-                src={p.imageUrl}
+                src={getOptimizedImageUrl(p.imageUrl, 200)}
                 alt={p.name}
+                loading="lazy"
                 className="w-20 h-20 rounded-xl object-cover bg-slate-100 dark:bg-zinc-800 flex-shrink-0"
               />
 
@@ -340,7 +379,12 @@ export default function ClientMenuPage() {
 
             {promoConfig.popupImageUrl && (
               <div className="w-full h-44 rounded-2xl overflow-hidden mb-4 shadow">
-                <img src={promoConfig.popupImageUrl} alt={promoConfig.popupTitle} className="w-full h-full object-cover" />
+                <img
+                  src={getOptimizedImageUrl(promoConfig.popupImageUrl, 600)}
+                  alt={promoConfig.popupTitle}
+                  loading="lazy"
+                  className="w-full h-full object-cover"
+                />
               </div>
             )}
 
@@ -349,7 +393,7 @@ export default function ClientMenuPage() {
 
             <button
               onClick={() => setShowPromoPopup(false)}
-              className="w-full mt-5 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-xs shadow-lg transition"
+              className="w-full mt-5 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-xs shadow-lg transition active:scale-95"
             >
               {promoConfig.popupButtonText || 'Explorar Menú Completo'}
             </button>
@@ -369,7 +413,11 @@ export default function ClientMenuPage() {
             </button>
 
             <div className="w-full h-48 rounded-2xl overflow-hidden mb-4 bg-slate-100 dark:bg-zinc-800 flex items-center justify-center p-2">
-              <img src={selectedProduct.imageUrl} alt={selectedProduct.name} className="max-w-full max-h-full object-contain" />
+              <img
+                src={getOptimizedImageUrl(selectedProduct.imageUrl, 600)}
+                alt={selectedProduct.name}
+                className="max-w-full max-h-full object-contain"
+              />
             </div>
 
             <div className="flex items-center gap-2">
@@ -404,6 +452,19 @@ export default function ClientMenuPage() {
               </span>
             </div>
 
+            {/* BOTÓN DIRECTO DE PEDIDO POR WHATSAPP */}
+            {orderWhatsappUrl && selectedProduct.isAvailable && (
+              <a
+                href={orderWhatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full mt-3.5 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/25 active:scale-95 transition"
+              >
+                <MessageCircle className="w-4 h-4 fill-zinc-950" />
+                <span>Pedir este platillo por WhatsApp</span>
+              </a>
+            )}
+
             {/* TÁCTICA DE AUMENTO DE TICKET: SUGERENCIAS PARA ACOMPAÑAR */}
             {upsellSuggestions.length > 0 && (
               <div className="mt-4 pt-3 border-t border-slate-200 dark:border-zinc-800/80 space-y-2">
@@ -421,7 +482,12 @@ export default function ClientMenuPage() {
                       onClick={() => handleOpenProduct(sug)}
                       className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 hover:border-amber-500/50 text-left transition group active:scale-95"
                     >
-                      <img src={sug.imageUrl} alt={sug.name} className="w-10 h-10 rounded-lg object-cover flex-shrink-0" />
+                      <img
+                        src={getOptimizedImageUrl(sug.imageUrl, 120)}
+                        alt={sug.name}
+                        loading="lazy"
+                        className="w-10 h-10 rounded-lg object-cover flex-shrink-0"
+                      />
                       <div className="min-w-0 flex-1">
                         <p className="text-[11px] font-bold text-slate-900 dark:text-white truncate group-hover:text-amber-600 dark:group-hover:text-amber-400 transition">{sug.name}</p>
                         <p className="text-[10px] font-mono font-black text-amber-600 dark:text-amber-400">+${Number(sug.price).toFixed(2)}</p>
@@ -438,7 +504,7 @@ export default function ClientMenuPage() {
                 🛎️ Para ordenar este platillo:
               </p>
               <p className="text-[10px] text-slate-600 dark:text-zinc-400 mt-0.5">
-                Pídelo a tu mesero en mesa o menciónalo directamente en caja/mostrador.
+                Pídelo a tu mesero en mesa, en caja o a través de WhatsApp.
               </p>
             </div>
 
@@ -449,6 +515,22 @@ export default function ClientMenuPage() {
               Seguir explorando la carta
             </button>
           </div>
+        </div>
+      )}
+
+      {/* BOTÓN FLOTANTE DIRECTO DE WHATSAPP PARA ORDENAR */}
+      {whatsappUrl && (
+        <div className="fixed bottom-4 right-4 z-40">
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-2 px-4 py-3 rounded-full bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-black text-xs shadow-2xl shadow-emerald-500/40 border border-emerald-400/80 transition active:scale-95"
+            title="Pedir por WhatsApp"
+          >
+            <MessageCircle className="w-4 h-4 fill-zinc-950" />
+            <span>Pedir por WhatsApp</span>
+          </a>
         </div>
       )}
     </div>

@@ -332,37 +332,72 @@ function TvContent({
     } catch { /* parse error */ }
   }, [slug]);
 
-  // Carga de datos desde la API
+  const cacheKey = `ptv_tv_cache_${slug}`;
+
+  // Helper para restaurar desde caché si la red falla (Offline Grace)
+  const restoreFromCache = useCallback((): boolean => {
+    if (typeof window === 'undefined') return false;
+    try {
+      const raw = localStorage.getItem(cacheKey);
+      if (!raw) return false;
+      const cached = JSON.parse(raw);
+      if (cached && cached.tenant && Array.isArray(cached.screens)) {
+        setTenant(cached.tenant);
+        setScreens(cached.screens);
+        if (Array.isArray(cached.products)) setProducts(cached.products);
+        if (Array.isArray(cached.categories)) setCategories(cached.categories);
+        if (Array.isArray(cached.banners)) setBanners(cached.banners);
+        setErrorMessage(null);
+        return true;
+      }
+    } catch { /* parse error */ }
+    return false;
+  }, [cacheKey]);
+
+  // Carga de datos consolidada desde /api/tv/sync con soporte Offline Grace
   const loadData = useCallback(async () => {
     if (!slug) return;
     try {
-      // Primero obtenemos el tenant por slug
-      const tenantRes = await fetch(`/api/tenants?slug=${slug}`, { cache: 'no-store' });
-      if (!tenantRes.ok) {
-        if (tenantRes.status === 404) {
-          setErrorMessage(`No se encontró el negocio "${slug}". Si la base de datos es nueva, visita /api/db/init para cargar los datos de demostración.`);
-        } else {
-          const errData = await tenantRes.json().catch(() => ({}));
-          setErrorMessage(errData.error || `Error del servidor (${tenantRes.status}). Verifica la conexión a la base de datos.`);
+      const syncUrl = `/api/tv/sync?slug=${encodeURIComponent(slug)}&screenId=${encodeURIComponent(screenId)}`;
+      const res = await fetch(syncUrl, { cache: 'no-store' });
+
+      if (!res.ok) {
+        const restored = restoreFromCache();
+        if (!restored) {
+          if (res.status === 404) {
+            setErrorMessage(`No se encontró el negocio "${slug}". Verifica el enlace o regístrate en ConvierTV.`);
+          } else {
+            const errData = await res.json().catch(() => ({}));
+            setErrorMessage(errData.error || `Error del servidor (${res.status}).`);
+          }
         }
         return;
       }
-      const tenantData: Tenant = await tenantRes.json();
-      setTenant(tenantData);
-      setErrorMessage(null);
 
-      // Luego cargamos el resto usando el tenantId
-      const tid = tenantData.id;
-      const [screensRes, productsRes, categoriesRes, bannersRes] = await Promise.all([
-        fetch(`/api/screens?tenantId=${tid}`, { cache: 'no-store' }),
-        fetch(`/api/products?tenantId=${tid}`, { cache: 'no-store' }),
-        fetch(`/api/categories?tenantId=${tid}`, { cache: 'no-store' }),
-        fetch(`/api/banners?tenantId=${tid}`, { cache: 'no-store' }),
-      ]);
-
-      if (screensRes.ok) {
-        const scList: Screen[] = await screensRes.json();
+      const data = await res.json();
+      if (data && data.tenant) {
+        setTenant(data.tenant);
+        const scList: Screen[] = data.screens || [];
         setScreens(scList);
+        setProducts(data.products || []);
+        setCategories(data.categories || []);
+        setBanners(data.banners || []);
+        setErrorMessage(null);
+
+        // Guardar estado exitoso en localStorage para resiliencia offline 24/7
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.setItem(cacheKey, JSON.stringify({
+              tenant: data.tenant,
+              screens: scList,
+              products: data.products || [],
+              categories: data.categories || [],
+              banners: data.banners || [],
+              cachedAt: Date.now(),
+            }));
+          } catch { /* storage full */ }
+        }
+
         // Si la pantalla asignada a esta TV fue desvinculada/eliminada en el panel admin:
         if (screenId !== 'preview' && scList.length > 0 && !scList.some((s) => s.id === screenId)) {
           if (typeof window !== 'undefined') {
@@ -372,16 +407,20 @@ function TvContent({
           return;
         }
       }
-
-      if (productsRes.ok) setProducts(await productsRes.json());
-      if (categoriesRes.ok) setCategories(await categoriesRes.json());
-      if (bannersRes.ok) setBanners(await bannersRes.json());
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error('Error cargando datos TV:', err);
-      setErrorMessage(`No se pudo conectar con el servidor: ${msg}`);
+      console.warn('[TV Offline Grace] Fallo de conexión de red, recuperando desde caché local...', err);
+      const restored = restoreFromCache();
+      if (!restored) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setErrorMessage(`No se pudo conectar con el servidor: ${msg}`);
+      }
     }
-  }, [slug, screenId, onResetPairing]);
+  }, [slug, screenId, cacheKey, onResetPairing, restoreFromCache]);
+
+  // Hidratación inmediata desde caché local al montar para arranque instantáneo (0 segundos)
+  useEffect(() => {
+    restoreFromCache();
+  }, [restoreFromCache]);
 
   useEffect(() => {
     if (!slug) return;

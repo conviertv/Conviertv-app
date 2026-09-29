@@ -1,17 +1,33 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import { getDbPool } from "@/lib/db/client";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+function isAuthorized(req: NextRequest): boolean {
+  const secretParam = req.nextUrl.searchParams.get("secret");
+  const headerSecret = req.headers.get("x-db-secret");
+  const internalSecret = process.env.DB_INTERNAL_SECRET;
+
+  if (!internalSecret) return false;
+  return secretParam === internalSecret || headerSecret === internalSecret;
+}
+
+export async function GET(req: NextRequest) {
+  if (!isAuthorized(req)) {
+    return NextResponse.json(
+      { success: false, error: "Acceso no autorizado. Este endpoint está protegido." },
+      { status: 403 }
+    );
+  }
+
   const pool = getDbPool();
   if (!pool) {
     return NextResponse.json(
       {
         success: false,
-        message: "DATABASE_URL no está configurada en las variables de entorno de Coolify.",
+        message: "DATABASE_URL no está configurada.",
       },
       { status: 400 }
     );
@@ -34,7 +50,7 @@ export async function GET() {
 
     return NextResponse.json({
       success: true,
-      message: "Base de datos inicializada y migrada exitosamente en Coolify PostgreSQL.",
+      message: "Base de datos inicializada exitosamente.",
       tables: {
         tenants: parseInt(tenants.rows[0].count),
         screens: parseInt(screens.rows[0].count),
@@ -45,7 +61,7 @@ export async function GET() {
     return NextResponse.json(
       {
         success: false,
-        error: error.message || "Error al ejecutar las migraciones",
+        error: error.message || "Error al ejecutar inicialización",
       },
       { status: 500 }
     );
@@ -54,6 +70,6 @@ export async function GET() {
   }
 }
 
-export async function POST() {
-  return GET();
+export async function POST(req: NextRequest) {
+  return GET(req);
 }

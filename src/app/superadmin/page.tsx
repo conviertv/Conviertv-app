@@ -600,24 +600,33 @@ export default function SuperAdminPage() {
                       <p className="text-xs font-mono text-slate-400 dark:text-zinc-500">
                         Licencia: <span className="text-slate-700 dark:text-zinc-300 font-semibold">{t.licenseKey}</span>
                       </p>
-                      <div className="flex items-center gap-1 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 px-2 py-0.5 rounded-md">
-                        <Lock className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
-                        <span className="text-[11px] font-mono font-black text-amber-700 dark:text-amber-400">
-                          PIN: {t.adminPin || '123456'}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopyPin(t.adminPin || '123456')}
-                          className="ml-1 text-slate-400 hover:text-amber-600 dark:text-zinc-400 dark:hover:text-amber-400 transition"
-                          title="Copiar PIN"
-                        >
-                          {copiedPin === (t.adminPin || '123456') ? (
-                            <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                          ) : (
-                            <Copy className="w-3 h-3" />
-                          )}
-                        </button>
-                      </div>
+                      {t.adminPin ? (
+                        <div className="flex items-center gap-1 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 px-2 py-0.5 rounded-md">
+                          <Lock className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
+                          <span className="text-[11px] font-mono font-black text-amber-700 dark:text-amber-400">
+                            PIN: {t.adminPin}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyPin(t.adminPin!)}
+                            className="ml-1 text-slate-400 hover:text-amber-600 dark:text-zinc-400 dark:hover:text-amber-400 transition"
+                            title="Copiar PIN"
+                          >
+                            {copiedPin === t.adminPin ? (
+                              <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1 bg-slate-100 dark:bg-zinc-800/60 border border-slate-200 dark:border-zinc-700/60 px-2 py-0.5 rounded-md" title="El PIN está protegido por seguridad">
+                          <Lock className="w-3 h-3 text-slate-400 dark:text-zinc-500 shrink-0" />
+                          <span className="text-[11px] font-mono font-bold text-slate-500 dark:text-zinc-400">
+                            PIN: Protegido
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
 
