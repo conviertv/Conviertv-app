@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
     res.cookies.set('ptv_superadmin', token, {
       httpOnly: true,
       sameSite: 'lax',
-      path: '/superadmin',
+      path: '/',
       maxAge: 60 * 60 * 24,
     });
     return res;
@@ -39,6 +39,11 @@ export async function POST(req: NextRequest) {
 // DELETE /api/auth/superadmin → logout
 export async function DELETE() {
   const res = NextResponse.json({ ok: true });
-  res.cookies.delete('ptv_superadmin');
+  res.cookies.set('ptv_superadmin', '', {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 0,
+  });
   return res;
 }

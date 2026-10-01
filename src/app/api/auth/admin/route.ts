@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
     res.cookies.set(`ptv_admin_${slug}`, token, {
       httpOnly: true,
       sameSite: 'lax',
-      path: `/admin/${slug}`,
+      path: '/',
       maxAge: 60 * 60 * 24 * 7,
     });
     return res;
@@ -51,6 +51,11 @@ export async function DELETE(req: NextRequest) {
   const slug = req.nextUrl.searchParams.get('slug');
   if (!slug) return NextResponse.json({ error: 'slug requerido' }, { status: 400 });
   const res = NextResponse.json({ ok: true });
-  res.cookies.delete(`ptv_admin_${slug}`);
+  res.cookies.set(`ptv_admin_${slug}`, '', {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 0,
+  });
   return res;
 }

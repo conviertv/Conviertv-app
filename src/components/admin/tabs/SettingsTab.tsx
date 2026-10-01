@@ -475,7 +475,7 @@ export function SettingsTab({
                   PIN de 6 dígitos
                 </span>
                 <span className="text-xl font-mono font-black tracking-widest text-amber-600 dark:text-amber-400">
-                  {showAdminPin ? (currentTenant.adminPin || '••••••') : '••••••'}
+                  {showAdminPin ? (currentTenant.adminPin || '000000') : '••••••'}
                 </span>
               </div>
               <div className="flex items-center gap-1.5">
@@ -487,19 +487,17 @@ export function SettingsTab({
                 >
                   {showAdminPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
-                {currentTenant.adminPin && (
-                  <button
-                    type="button"
-                    onClick={() => handleCopyCode(currentTenant.adminPin!)}
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 text-xs font-bold border border-amber-500/25 transition active:scale-95"
-                  >
-                    {copiedCode === currentTenant.adminPin ? (
-                      <><Check className="w-3.5 h-3.5" /> Copiado</>
-                    ) : (
-                      <><Copy className="w-3.5 h-3.5" /> Copiar</>
-                    )}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => handleCopyCode(currentTenant.adminPin || '000000')}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 text-xs font-bold border border-amber-500/25 transition active:scale-95"
+                >
+                  {copiedCode === (currentTenant.adminPin || '000000') ? (
+                    <><Check className="w-3.5 h-3.5" /> Copiado</>
+                  ) : (
+                    <><Copy className="w-3.5 h-3.5" /> Copiar</>
+                  )}
+                </button>
               </div>
             </div>
 

@@ -309,6 +309,290 @@ html.light .admin-theme .bg-slate-800,
   color: #ffffff !important;
 }
 
+/* ========================================================================= */
+/* MODO CLARO COMPLETO Y DE ALTO CONTRASTE PARA TV DIGITAL SIGNAGE (.tv-theme) */
+/* ========================================================================= */
+
+/* Contenedor general de la TV en modo claro:
+   Fondo slate-100 (#f1f5f9) suave para Smart TVs, evitando deslumbramiento en salones oscuros o brillantes */
+html.light .tv-theme,
+html.light main[class*="aspect-"],
+[data-theme="light"] .tv-theme,
+[data-theme="light"] main[class*="aspect-"] {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+/* Tarjetas y módulos principales de productos (SUPER, MENU, CADENA, FUSIÓN) */
+html.light .tv-theme .bg-zinc-900,
+html.light .tv-theme .bg-zinc-900\/80,
+html.light .tv-theme .bg-zinc-900\/90,
+html.light .tv-theme .bg-zinc-900\/95,
+[data-theme="light"] .tv-theme .bg-zinc-900,
+[data-theme="light"] .tv-theme .bg-zinc-900\/80,
+[data-theme="light"] .tv-theme .bg-zinc-900\/90,
+[data-theme="light"] .tv-theme .bg-zinc-900\/95 {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.04) !important;
+}
+
+/* Contenedores de imagen de producto (wells) */
+html.light .tv-theme .bg-zinc-800,
+html.light .tv-theme .bg-zinc-800\/80,
+html.light .tv-theme .bg-zinc-800\/60,
+[data-theme="light"] .tv-theme .bg-zinc-800,
+[data-theme="light"] .tv-theme .bg-zinc-800\/80,
+[data-theme="light"] .tv-theme .bg-zinc-800\/60 {
+  background-color: #f8fafc !important;
+  border-color: #f1f5f9 !important;
+}
+
+/* Bordes y divisores en la TV */
+html.light .tv-theme .border-zinc-800,
+html.light .tv-theme .border-zinc-800\/90,
+html.light .tv-theme .border-zinc-800\/80,
+html.light .tv-theme .border-zinc-800\/50,
+html.light .tv-theme .border-zinc-700,
+[data-theme="light"] .tv-theme .border-zinc-800,
+[data-theme="light"] .tv-theme .border-zinc-800\/90,
+[data-theme="light"] .tv-theme .border-zinc-800\/80,
+[data-theme="light"] .tv-theme .border-zinc-800\/50,
+[data-theme="light"] .tv-theme .border-zinc-700 {
+  border-color: #e2e8f0 !important;
+}
+
+/* Tipografía de títulos principales (legible a 3-5 metros) */
+html.light .tv-theme .text-white,
+[data-theme="light"] .tv-theme .text-white {
+  color: #0f172a !important;
+}
+
+/* Tipografía secundaria y descripciones */
+html.light .tv-theme .text-zinc-300,
+html.light .tv-theme .text-zinc-400,
+[data-theme="light"] .tv-theme .text-zinc-300,
+[data-theme="light"] .tv-theme .text-zinc-400 {
+  color: #475569 !important;
+}
+
+html.light .tv-theme .text-zinc-500,
+html.light .tv-theme .text-zinc-600,
+[data-theme="light"] .tv-theme .text-zinc-500,
+[data-theme="light"] .tv-theme .text-zinc-600 {
+  color: #64748b !important;
+}
+
+/* Precios en modo claro: ámbar enriquecido de alto contraste legible a distancia */
+html.light .tv-theme .text-amber-400,
+html.light .tv-theme .text-amber-500,
+[data-theme="light"] .tv-theme .text-amber-400,
+[data-theme="light"] .tv-theme .text-amber-500 {
+  color: #d97706 !important;
+}
+
+/* Badge Disponible en SUPER */
+html.light .tv-theme .text-emerald-400.bg-emerald-500\/10,
+[data-theme="light"] .tv-theme .text-emerald-400.bg-emerald-500\/10 {
+  background-color: #ecfdf5 !important;
+  border-color: #a7f3d0 !important;
+  color: #047857 !important;
+}
+
+/* Puntos de paginación inactivos en plantilla SUPER */
+html.light .tv-theme .bg-zinc-700,
+[data-theme="light"] .tv-theme .bg-zinc-700 {
+  background-color: #cbd5e1 !important;
+}
+
+/* Plantilla MENU: fondo oscuro deep #0d0d0d adaptado a canvas slate-100 */
+html.light .tv-theme .bg-\[\#0d0d0d\],
+[data-theme="light"] .tv-theme .bg-\[\#0d0d0d\] {
+  background-color: #f1f5f9 !important;
+}
+
+/* Plantilla MENU: precio combo en verde esmeralda de alto contraste */
+html.light .tv-theme .text-green-400,
+[data-theme="light"] .tv-theme .text-green-400 {
+  color: #059669 !important;
+  font-weight: 900 !important;
+}
+
+/* Plantilla MENU: columna derecha y bebidas */
+html.light .tv-theme .bg-zinc-900\/50,
+[data-theme="light"] .tv-theme .bg-zinc-900\/50 {
+  background-color: rgba(255, 255, 255, 0.7) !important;
+  border-left: 1px solid #e2e8f0 !important;
+}
+
+html.light .tv-theme .bg-zinc-900\/30,
+[data-theme="light"] .tv-theme .bg-zinc-900\/30 {
+  background-color: rgba(255, 255, 255, 0.75) !important;
+}
+
+/* Plantilla MENU: tabs Simple y Combo */
+html.light .tv-theme .bg-zinc-800.text-white,
+[data-theme="light"] .tv-theme .bg-zinc-800.text-white {
+  background-color: #e2e8f0 !important;
+  color: #1e293b !important;
+}
+
+html.light .tv-theme .bg-zinc-800.text-amber-400,
+[data-theme="light"] .tv-theme .bg-zinc-800.text-amber-400 {
+  background-color: #fef3c7 !important;
+  color: #b45309 !important;
+  border: 1px solid #fde68a !important;
+}
+
+/* Plantilla MENU: tarjeta de código QR */
+html.light .tv-theme .bg-zinc-800\/60,
+[data-theme="light"] .tv-theme .bg-zinc-800\/60 {
+  background-color: #ffffff !important;
+  border-color: #fde68a !important;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05) !important;
+}
+
+/* Vertical MENU en modo portrait */
+html.light .tv-theme .grid.grid-cols-3 > div:first-child,
+[data-theme="light"] .tv-theme .grid.grid-cols-3 > div:first-child {
+  background-color: rgba(255, 255, 255, 0.45) !important;
+  border-color: #e2e8f0 !important;
+}
+
+/* FUSIÓN PANTALLA DERECHA: Módulo QR de gran formato */
+html.light .tv-theme .from-amber-500\/15.via-zinc-900.to-amber-500\/10,
+[data-theme="light"] .tv-theme .from-amber-500\/15.via-zinc-900.to-amber-500\/10 {
+  background-image: linear-gradient(to right, rgba(254, 243, 199, 0.8), #ffffff, rgba(254, 243, 199, 0.8)) !important;
+  border-color: #fde68a !important;
+}
+
+/* FUSIÓN PANTALLA CENTRO: Tarjeta promo en overlay */
+html.light .tv-theme .bg-zinc-950\/80,
+[data-theme="light"] .tv-theme .bg-zinc-950\/80 {
+  background-color: rgba(255, 255, 255, 0.95) !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1) !important;
+}
+
+/* HUD TRANSLÚCIDO en Modo Reproductor */
+html.light .tv-theme .absolute.top-5.left-5,
+[data-theme="light"] .tv-theme .absolute.top-5.left-5 {
+  background-color: rgba(255, 255, 255, 0.88) !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.08) !important;
+}
+
+html.light .tv-theme .absolute.top-5.left-5 span,
+[data-theme="light"] .tv-theme .absolute.top-5.left-5 span {
+  color: #0f172a !important;
+}
+
+html.light .tv-theme .absolute.top-5.right-5,
+[data-theme="light"] .tv-theme .absolute.top-5.right-5 {
+  background-color: rgba(255, 255, 255, 0.88) !important;
+  border-color: #cbd5e1 !important;
+  color: #d97706 !important;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.08) !important;
+}
+
+html.light .tv-theme .absolute.top-5.right-5 svg,
+[data-theme="light"] .tv-theme .absolute.top-5.right-5 svg {
+  color: #d97706 !important;
+}
+
+/* Floating QR en reproductor */
+html.light .tv-theme .absolute.right-5.bottom-5,
+html.light .tv-theme .absolute.right-5.bottom-9,
+[data-theme="light"] .tv-theme .absolute.right-5.bottom-5,
+[data-theme="light"] .tv-theme .absolute.right-5.bottom-9 {
+  background-color: rgba(255, 255, 255, 0.9) !important;
+  border-color: #cbd5e1 !important;
+}
+
+/* Quick Floating Control Toolbar: cápsula flotante oscura de gran legibilidad */
+html.light .tv-theme .fixed.bottom-4 .bg-zinc-900\/90,
+[data-theme="light"] .tv-theme .fixed.bottom-4 .bg-zinc-900\/90 {
+  background-color: rgba(15, 23, 42, 0.92) !important;
+  border-color: rgba(255, 255, 255, 0.15) !important;
+  color: #f8fafc !important;
+}
+
+/* EXCEPCIONES: Elementos que DEBEN mantener su texto blanco sobre gradientes, fotos o fondos oscuros */
+html.light .tv-theme .bg-gradient-to-r .text-white,
+html.light .tv-theme .bg-gradient-to-br .text-white,
+html.light .tv-theme .bg-gradient-to-b .text-white,
+html.light .tv-theme .bg-gradient-to-t .text-white,
+html.light .tv-theme .absolute.inset-x-0.bottom-0 .text-white,
+html.light .tv-theme .bg-rose-600,
+html.light .tv-theme .bg-rose-600 .text-white,
+html.light .tv-theme .bg-red-600,
+html.light .tv-theme .bg-red-600 .text-white,
+html.light .tv-theme .bg-green-600,
+html.light .tv-theme .bg-green-600 .text-white,
+html.light .tv-theme .bg-emerald-600,
+html.light .tv-theme .bg-emerald-600 .text-white,
+html.light .tv-theme .bg-blue-600,
+html.light .tv-theme .bg-blue-600 .text-white,
+html.light .tv-theme .bg-purple-600,
+html.light .tv-theme .bg-purple-600 .text-white,
+[data-theme="light"] .tv-theme .bg-gradient-to-r .text-white,
+[data-theme="light"] .tv-theme .bg-gradient-to-br .text-white,
+[data-theme="light"] .tv-theme .bg-gradient-to-b .text-white,
+[data-theme="light"] .tv-theme .bg-gradient-to-t .text-white,
+[data-theme="light"] .tv-theme .absolute.inset-x-0.bottom-0 .text-white,
+[data-theme="light"] .tv-theme .bg-rose-600,
+[data-theme="light"] .tv-theme .bg-rose-600 .text-white,
+[data-theme="light"] .tv-theme .bg-red-600,
+[data-theme="light"] .tv-theme .bg-red-600 .text-white,
+[data-theme="light"] .tv-theme .bg-green-600,
+[data-theme="light"] .tv-theme .bg-green-600 .text-white,
+[data-theme="light"] .tv-theme .bg-emerald-600,
+[data-theme="light"] .tv-theme .bg-emerald-600 .text-white,
+[data-theme="light"] .tv-theme .bg-blue-600,
+[data-theme="light"] .tv-theme .bg-blue-600 .text-white,
+[data-theme="light"] .tv-theme .bg-purple-600,
+[data-theme="light"] .tv-theme .bg-purple-600 .text-white {
+  color: #ffffff !important;
+}
+
+/* Precios en overlay de scrim de imagen en Fusión Category Split */
+html.light .tv-theme .absolute.inset-x-0.bottom-0 .text-amber-400,
+[data-theme="light"] .tv-theme .absolute.inset-x-0.bottom-0 .text-amber-400 {
+  color: #fbbf24 !important;
+}
+
+/* Barra flotante de accesos rápidos auto-ocultable (.tv-floating-controls) */
+html.light .tv-floating-controls,
+[data-theme="light"] .tv-floating-controls {
+  background-color: rgba(255, 255, 255, 0.95) !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+  box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.15), 0 0 0 1px rgba(0, 0, 0, 0.05) !important;
+}
+
+html.light .tv-floating-controls .bg-slate-100,
+[data-theme="light"] .tv-floating-controls .bg-slate-100 {
+  background-color: #f1f5f9 !important;
+  color: #334155 !important;
+}
+
+html.light .tv-floating-controls .bg-amber-500,
+[data-theme="light"] .tv-floating-controls .bg-amber-500 {
+  background-color: #f59e0b !important;
+  color: #09090b !important;
+}
+
+html.light .tv-floating-controls .text-amber-600,
+[data-theme="light"] .tv-floating-controls .text-amber-600 {
+  color: #d97706 !important;
+}
+
+html.light .tv-floating-controls .text-sky-600,
+[data-theme="light"] .tv-floating-controls .text-sky-600 {
+  color: #0284c7 !important;
+}
+
 @keyframes marquee {
   0% {
     transform: translate3d(100%, 0, 0);

@@ -1790,11 +1790,15 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
           {/* Tarjeta del negocio actual */}
           <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06] space-y-2">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center text-amber-400 shrink-0 overflow-hidden">
+              <div className="w-10 h-10 rounded-full shrink-0 overflow-hidden border border-white/10 bg-zinc-800 flex items-center justify-center shadow-sm">
                 {currentTenant.logoUrl ? (
-                  <img src={currentTenant.logoUrl} alt={currentTenant.businessName} className="w-full h-full object-contain p-0.5" />
+                  <img
+                    src={currentTenant.logoUrl}
+                    alt={currentTenant.businessName}
+                    className="w-full h-full object-cover"
+                  />
                 ) : (
-                  <StoreIcon className="w-4 h-4" />
+                  <StoreIcon className="w-5 h-5 text-zinc-400" />
                 )}
               </div>
               <div className="min-w-0 flex-1">
@@ -1944,11 +1948,15 @@ function AdminDashboard({ slug, onLock }: { slug: string; onLock: () => void }) 
         {/* HEADER SUPERIOR EN MÓVIL */}
         <header className="sticky top-0 z-30 lg:hidden bg-[#14161f]/95 backdrop-blur-xl border-b border-white/[0.08] px-4 py-3 shadow-md flex items-center justify-between transition-colors duration-200">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-500 flex-shrink-0 overflow-hidden">
+            <div className="w-10 h-10 rounded-full flex-shrink-0 overflow-hidden border border-white/10 bg-zinc-800 flex items-center justify-center shadow-sm">
               {currentTenant.logoUrl ? (
-                <img src={currentTenant.logoUrl} alt={currentTenant.businessName} className="w-full h-full object-contain p-0.5" />
+                <img
+                  src={currentTenant.logoUrl}
+                  alt={currentTenant.businessName}
+                  className="w-full h-full object-cover"
+                />
               ) : (
-                <StoreIcon className="w-5 h-5" />
+                <StoreIcon className="w-5 h-5 text-zinc-400" />
               )}
             </div>
             <div className="min-w-0">

@@ -16,7 +16,7 @@ const TENANT_SELECT_COLS = `
   license_status as "licenseStatus", trial_ends_at as "trialEndsAt",
   license_expires_at as "licenseExpiresAt", max_screens as "maxScreens",
   max_banners as "maxBanners", is_premium_enabled as "isPremiumEnabled",
-  total_qr_scans as "totalQrScans", created_at as "createdAt"`;
+  total_qr_scans as "totalQrScans", COALESCE(admin_pin, '000000') as "adminPin", created_at as "createdAt"`;
 
 export const SCREEN_SELECT_COLS = `
   id, tenant_id as "tenantId", screen_name as "screenName",

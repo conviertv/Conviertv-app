@@ -23,6 +23,7 @@ import {
   Smartphone,
   Eye,
   Loader2,
+  UtensilsCrossed,
 } from 'lucide-react';
 import { MediaUpload } from '@/components/MediaUpload';
 import { ToggleSwitch } from '@/components/admin/ToggleSwitch';
@@ -688,7 +689,7 @@ export function ScreensTab({
                   <span className="text-[10px] text-zinc-500 dark:text-zinc-400">Modo de visualización</span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-2">
                   {/* 1. Super */}
                   <button
                     type="button"
@@ -786,6 +787,31 @@ export function ScreensTab({
                     <p className="text-xs font-black leading-tight">4. Reproductor & Live</p>
                     <p className={`text-[10px] mt-0.5 line-clamp-2 ${currentScreen.displayMode === 'reproductor' ? 'text-zinc-900' : 'text-zinc-500 dark:text-zinc-400'}`}>
                       Video continuo o transmisión web / YouTube.
+                    </p>
+                  </button>
+
+                  {/* 5. Menu */}
+                  <button
+                    type="button"
+                    disabled={updatingScreen}
+                    onClick={() => handleChangeDisplayMode('menu')}
+                    className={`p-3 rounded-2xl border text-left transition flex flex-col justify-between ${
+                      currentScreen.displayMode === 'menu'
+                        ? 'bg-amber-500 text-zinc-950 border-amber-400 font-black shadow-lg shadow-amber-500/20'
+                        : 'bg-zinc-50 dark:bg-black/30 border-zinc-200 dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300 hover:border-amber-400/50 dark:hover:border-white/[0.16]'
+                    } ${updatingScreen ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  >
+                    <div className="flex items-center justify-between mb-1.5">
+                      <div className={`p-1.5 rounded-lg ${currentScreen.displayMode === 'menu' ? 'bg-zinc-950/20 text-zinc-950' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'}`}>
+                        {updatingScreen && currentScreen.displayMode === 'menu' ? <Loader2 className="w-4 h-4 animate-spin" /> : <UtensilsCrossed className="w-4 h-4" />}
+                      </div>
+                      {currentScreen.displayMode === 'menu' && (
+                        <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-950/20">ACTIVA ✓</span>
+                      )}
+                    </div>
+                    <p className="text-xs font-black leading-tight">5. Menú Restaurante</p>
+                    <p className={`text-[10px] mt-0.5 line-clamp-2 ${currentScreen.displayMode === 'menu' ? 'text-zinc-900' : 'text-zinc-500 dark:text-zinc-400'}`}>
+                      Carta digital estilo restaurant premium, con categorías, precios y destacados.
                     </p>
                   </button>
                 </div>

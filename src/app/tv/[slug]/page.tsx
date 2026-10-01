@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { checkTenantLicense, getRenewalWhatsAppUrl } from '@/lib/license';
 import { useParams } from 'next/navigation';
+import { ThemeToggle } from '@/lib/theme';
 
 // Convierte cualquier formato de URL de YouTube al formato embed requerido por iframes
 function toYouTubeEmbed(url: string): string {
@@ -110,27 +111,27 @@ function PairingScreen({ slug, onPaired }: { slug: string; onPaired: (screenId: 
   };
 
   return (
-    <div className="min-h-screen w-full bg-zinc-950 flex items-center justify-center select-none">
+    <div className="tv-theme min-h-screen w-full bg-slate-100 dark:bg-zinc-950 text-slate-900 dark:text-white flex items-center justify-center select-none transition-colors duration-200">
       {/* Fondo con textura sutil */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-zinc-900 via-zinc-950 to-black" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-amber-500/5 via-slate-100 to-slate-200 dark:from-zinc-900 dark:via-zinc-950 dark:to-black" />
 
       <div className="relative z-10 flex flex-col items-center gap-10 px-8 max-w-2xl w-full">
         {/* Ícono animado */}
         <div className="relative">
           <div className="w-32 h-32 rounded-[2.5rem] bg-amber-500/10 border-2 border-amber-500/30 flex items-center justify-center shadow-2xl shadow-amber-500/10">
-            <Tv className="w-16 h-16 text-amber-400" />
+            <Tv className="w-16 h-16 text-amber-500 dark:text-amber-400" />
           </div>
-          <div className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-amber-500 border-4 border-zinc-950 animate-pulse" />
+          <div className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-amber-500 border-4 border-slate-100 dark:border-zinc-950 animate-pulse" />
         </div>
 
         {/* Texto */}
         <div className="text-center space-y-3">
-          <h1 className="text-4xl font-black text-white tracking-tight">
+          <h1 className="text-4xl font-black text-slate-900 dark:text-white tracking-tight">
             Vincular Pantalla
           </h1>
-          <p className="text-zinc-400 text-lg leading-relaxed">
+          <p className="text-slate-600 dark:text-zinc-400 text-lg leading-relaxed">
             Ingresa el código de emparejamiento que aparece en tu{' '}
-            <span className="text-amber-400 font-bold">Panel Admin</span>
+            <span className="text-amber-600 dark:text-amber-400 font-bold">Panel Admin</span>
           </p>
         </div>
 
@@ -145,7 +146,7 @@ function PairingScreen({ slug, onPaired }: { slug: string; onPaired: (screenId: 
                 placeholder="Ej: TV-A1B2"
                 maxLength={20}
                 autoFocus
-                className="w-full bg-zinc-900 border-2 border-zinc-700 focus:border-amber-500 rounded-2xl pl-5 pr-14 py-4 text-white text-2xl font-black text-center tracking-widest placeholder-zinc-600 focus:outline-none transition shadow-inner"
+                className="w-full bg-white dark:bg-zinc-900 border-2 border-slate-300 dark:border-zinc-700 focus:border-amber-500 rounded-2xl pl-5 pr-14 py-4 text-slate-900 dark:text-white text-2xl font-black text-center tracking-widest placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none transition shadow-sm"
               />
               <button
                 type="button"
@@ -153,12 +154,12 @@ function PairingScreen({ slug, onPaired }: { slug: string; onPaired: (screenId: 
                 title="Pegar código copiado del portapapeles"
                 className={`absolute right-2.5 top-1/2 -translate-y-1/2 p-2.5 rounded-xl transition flex items-center justify-center active:scale-95 ${
                   pasted
-                    ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
-                    : 'bg-white/[0.08] hover:bg-amber-500 hover:text-zinc-950 text-zinc-300 border border-white/[0.06]'
+                    ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40'
+                    : 'bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.08] dark:hover:bg-amber-500 dark:hover:text-zinc-950 text-slate-700 dark:text-zinc-300 border border-slate-200 dark:border-white/[0.06]'
                 }`}
               >
                 {pasted ? (
-                  <Check className="w-5 h-5 text-emerald-400" />
+                  <Check className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                 ) : (
                   <ClipboardPaste className="w-5 h-5" />
                 )}
@@ -169,17 +170,17 @@ function PairingScreen({ slug, onPaired }: { slug: string; onPaired: (screenId: 
               <button
                 type="button"
                 onClick={handlePaste}
-                className="text-xs font-bold text-zinc-400 hover:text-amber-400 transition flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.06] active:scale-95"
+                className="text-xs font-bold text-slate-500 dark:text-zinc-400 hover:text-amber-600 dark:hover:text-amber-400 transition flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-slate-200/60 dark:bg-white/[0.03] hover:bg-slate-200 dark:hover:bg-white/[0.08] border border-slate-300/60 dark:border-white/[0.06] active:scale-95"
               >
-                <ClipboardPaste className="w-3.5 h-3.5 text-amber-400" />
+                <ClipboardPaste className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
                 <span>Pegar código copiado</span>
               </button>
             </div>
 
             {error && (
               <div className="flex items-start gap-2 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3">
-                <AlertTriangle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
-                <p className="text-sm text-red-400 leading-snug">{error}</p>
+                <AlertTriangle className="w-4 h-4 text-red-500 dark:text-red-400 flex-shrink-0 mt-0.5" />
+                <p className="text-sm text-red-600 dark:text-red-400 leading-snug">{error}</p>
               </div>
             )}
           </div>
@@ -194,8 +195,8 @@ function PairingScreen({ slug, onPaired }: { slug: string; onPaired: (screenId: 
         </form>
 
         {/* Instrucciones */}
-        <div className="w-full max-w-sm bg-zinc-900/60 border border-zinc-800 rounded-2xl p-5 space-y-3">
-          <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider">¿Cómo obtener el código?</p>
+        <div className="w-full max-w-sm bg-white/90 dark:bg-zinc-900/60 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 space-y-3 shadow-md dark:shadow-none">
+          <p className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">¿Cómo obtener el código?</p>
           <div className="space-y-2">
             {[
               'Abre tu app Admin en el celular',
@@ -203,17 +204,17 @@ function PairingScreen({ slug, onPaired }: { slug: string; onPaired: (screenId: 
               'Copia el código de la pantalla que deseas vincular',
             ].map((step, i) => (
               <div key={i} className="flex items-center gap-3">
-                <div className="w-6 h-6 rounded-full bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 text-xs font-black flex-shrink-0">
+                <div className="w-6 h-6 rounded-full bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-600 dark:text-amber-400 text-xs font-black flex-shrink-0">
                   {i + 1}
                 </div>
-                <p className="text-sm text-zinc-300">{step}</p>
+                <p className="text-sm text-slate-700 dark:text-zinc-300">{step}</p>
               </div>
             ))}
           </div>
         </div>
 
-        <p className="text-xs text-zinc-600">
-          {slug && <span className="font-mono text-zinc-500">{slug}</span>}
+        <p className="text-xs text-slate-400 dark:text-zinc-600">
+          {slug && <span className="font-mono text-slate-500 dark:text-zinc-500">{slug}</span>}
         </p>
       </div>
     </div>
@@ -246,7 +247,7 @@ export default function TvPage() {
 
   if (checking || !slug) {
     return (
-      <div className="min-h-screen bg-zinc-950 flex items-center justify-center">
+      <div className="min-h-screen bg-slate-100 dark:bg-zinc-950 flex items-center justify-center transition-colors">
         <Tv className="w-12 h-12 text-amber-500 animate-pulse" />
       </div>
     );
@@ -301,12 +302,14 @@ function TvContent({
     showClock: boolean;
     showQr: boolean;
     showTicker: boolean;
+    showWifi: boolean;
   }>({
     hideAll: false,
     showBrand: true,
     showClock: true,
     showQr: true,
     showTicker: true,
+    showWifi: true,
   });
 
   useEffect(() => {
@@ -318,6 +321,7 @@ function TvContent({
       const hideClockQuery = q.get('hideClock') === 'true';
       const hideQrQuery = q.get('hideQr') === 'true';
       const hideTickerQuery = q.get('hideTicker') === 'true';
+      const hideWifiQuery = q.get('hideWifi') === 'true';
 
       const raw = localStorage.getItem(`ptv_tv_prefs_${slug}`);
       const saved = raw ? JSON.parse(raw) : {};
@@ -328,6 +332,7 @@ function TvContent({
         showClock: hideClockQuery ? false : (saved.showClock ?? true),
         showQr: hideQrQuery ? false : (saved.showQr ?? true),
         showTicker: hideTickerQuery ? false : (saved.showTicker ?? true),
+        showWifi: hideWifiQuery ? false : (saved.showWifi ?? true),
       });
     } catch { /* parse error */ }
   }, [slug]);
@@ -490,6 +495,8 @@ function TvContent({
         togglePref('showQr');
       } else if (e.key === 't' || e.key === 'T') {
         togglePref('showTicker');
+      } else if (e.key === 'w' || e.key === 'W') {
+        togglePref('showWifi');
       } else if (e.key === 'f' || e.key === 'F') {
         toggleFullscreen();
       }
@@ -1071,44 +1078,64 @@ function TvContent({
                   {currentProducts.map((product) => (
                     <div
                       key={product.id}
-                      className="group relative flex flex-col justify-between bg-zinc-900/80 rounded-3xl p-4 border border-zinc-800/90 shadow-2xl overflow-hidden transition-all duration-500 transform hover:scale-[1.01]"
+                      className={`group relative flex ${
+                        isPortrait ? 'flex-col' : 'flex-row'
+                      } items-stretch bg-white dark:bg-zinc-900/80 rounded-3xl p-4 sm:p-5 border border-slate-200 dark:border-zinc-800/90 shadow-xl dark:shadow-2xl overflow-hidden transition-all duration-500 transform hover:scale-[1.01] gap-4 sm:gap-5`}
                     >
-                      <div className="relative w-full h-44 rounded-2xl overflow-hidden mb-3 bg-zinc-800 flex items-center justify-center">
-                        <img
-                          src={product.imageUrl}
-                          alt={product.name}
-                          className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-700"
-                        />
+                      {/* Contenedor de Imagen de Gran Formato — Ocupa toda la altura del bloque en horizontal */}
+                      <div
+                        className={`relative ${
+                          isPortrait ? 'w-full flex-1 min-h-[220px]' : 'w-[46%] h-full shrink-0'
+                        } rounded-2xl overflow-hidden bg-slate-50 dark:bg-zinc-800/80 border border-slate-100 dark:border-white/5 flex items-center justify-center p-3 shadow-inner group-hover:border-amber-400/30 transition-colors duration-300`}
+                      >
+                        {product.imageUrl ? (
+                          <img
+                            src={product.imageUrl}
+                            alt={product.name}
+                            className="w-full h-full object-contain drop-shadow-xl group-hover:scale-105 transition-transform duration-700"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-amber-500/25">
+                            <StoreIcon className="w-16 h-16" />
+                          </div>
+                        )}
                         {product.badge && (
-                          <span className="absolute top-3 right-3 bg-amber-500 text-zinc-950 text-[10px] font-black uppercase px-2.5 py-1 rounded-full shadow-lg">
+                          <span className="absolute top-2.5 right-2.5 bg-amber-500 text-zinc-950 text-[10px] xl:text-xs font-black uppercase px-2.5 py-1 rounded-full shadow-lg tracking-wider">
                             {product.badge}
                           </span>
                         )}
                         {product.isMonthlyPromo && !product.badge && (
-                          <span className="absolute top-3 left-3 bg-rose-600 text-white text-[11px] font-extrabold uppercase px-3 py-1 rounded-full shadow-lg flex items-center gap-1">
+                          <span className="absolute top-2.5 left-2.5 bg-rose-600 text-white text-[10px] xl:text-xs font-extrabold uppercase px-2.5 py-1 rounded-full shadow-lg flex items-center gap-1">
                             <Sparkles className="w-3 h-3" /> Promo Especial
                           </span>
                         )}
                       </div>
 
-                      <div className="flex-1 flex flex-col justify-between">
+                      {/* Información y Precio del Producto — Espaciado equilibrado sin vacíos */}
+                      <div className="flex-1 flex flex-col justify-between py-1 min-w-0">
                         <div>
-                          <h3 className="text-xl font-extrabold text-white line-clamp-1">{product.name}</h3>
-                          <p className="text-xs text-zinc-400 mt-1 line-clamp-2 leading-relaxed">{product.description}</p>
+                          <h3 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white line-clamp-2 leading-tight tracking-tight">
+                            {product.name}
+                          </h3>
+                          {product.description && (
+                            <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-400 mt-2 line-clamp-3 leading-relaxed">
+                              {product.description}
+                            </p>
+                          )}
                         </div>
 
-                        <div className="flex items-baseline justify-between mt-3 pt-3 border-t border-zinc-800/80">
+                        <div className="pt-3 border-t border-slate-100 dark:border-zinc-800/80 flex items-baseline justify-between mt-auto gap-2">
                           <div className="flex items-baseline gap-2">
-                            <span className="text-3xl font-black text-amber-400 font-mono">
+                            <span className="text-3xl sm:text-4xl font-black text-amber-600 dark:text-amber-400 font-mono tracking-tight">
                               ${Number(product.price).toFixed(2)}
                             </span>
                             {product.originalPrice && (
-                              <span className="text-sm font-semibold text-zinc-500 line-through font-mono">
+                              <span className="text-xs sm:text-sm font-semibold text-slate-400 dark:text-zinc-500 line-through font-mono">
                                 ${Number(product.originalPrice).toFixed(2)}
                               </span>
                             )}
                           </div>
-                          <span className="text-[11px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
+                          <span className="text-[11px] sm:text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-500/20 shrink-0">
                             Disponible
                           </span>
                         </div>
@@ -1203,6 +1230,267 @@ function TvContent({
                     ))}
                   </div>
                 </div>
+              </div>
+            )}
+
+            {/* PLANTILLA 5: "MENU" (Carta Digital Estilo Restaurante Premium) */}
+            {screen.displayMode === 'menu' && (
+              <div className={`flex-1 flex ${isPortrait ? 'flex-col' : 'flex-row'} p-0 overflow-hidden bg-[#0d0d0d]`}>
+                {!isPortrait ? (
+                  // HORIZONTAL
+                  <div className="flex w-full h-full">
+                    {/* Columna Izquierda */}
+                    <div className="w-[55%] h-full flex flex-col p-6 overflow-hidden">
+                      {/* Header */}
+                      <div className="mb-4">
+                        <div className="flex items-center gap-3">
+                          {tenant.logoUrl && (
+                            <img src={tenant.logoUrl} alt="Logo" className="w-12 h-12 object-contain rounded-lg" />
+                          )}
+                          <h1 className="text-4xl font-black uppercase tracking-tight">
+                            <span className="text-white">{tenant.businessName.split(' ')[0]}</span>
+                            <span className="text-amber-500 ml-2">{tenant.businessName.substring(tenant.businessName.indexOf(' ') + 1)}</span>
+                          </h1>
+                        </div>
+                      </div>
+                      
+                      {/* Titulo de seccion y Tabs */}
+                      <div className="flex items-center justify-between border-b border-zinc-800 pb-2 mb-4">
+                        <div className="flex items-center gap-2">
+                          <span className="text-amber-500">■</span>
+                          <span className="text-amber-500 text-sm font-black uppercase tracking-widest">{categories[0]?.name || 'HAMBURGUESAS A LA PARRILLA'}</span>
+                        </div>
+                        <div className="flex gap-4">
+                          <span className="text-[10px] bg-zinc-800 text-white px-3 py-1 rounded-full font-bold">SIMPLE</span>
+                          <span className="text-[10px] bg-zinc-800 text-amber-400 px-3 py-1 rounded-full font-bold">COMBO+</span>
+                        </div>
+                      </div>
+
+                      {/* Lista de productos */}
+                      <div className="flex-1 flex flex-col gap-3">
+                        {currentProducts.slice(0, 5).map((product) => (
+                          <div key={product.id} className="grid grid-cols-[auto_1fr_auto_auto] gap-4 items-center">
+                            <div className="w-16 h-16 rounded-xl bg-zinc-900 overflow-hidden shrink-0">
+                              <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover" />
+                            </div>
+                            <div className="flex flex-col justify-center">
+                              <div className="flex items-center gap-2">
+                                <h3 className="text-white font-black text-xl uppercase leading-none">{product.name}</h3>
+                                {product.badge && (
+                                  <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded shadow ${
+                                    product.badge.toUpperCase() === 'TOP' ? 'bg-red-600 text-white' : 
+                                    product.badge.toUpperCase() === 'VEGGIE' ? 'bg-green-600 text-white' : 
+                                    product.badge.toUpperCase() === 'NUEVA' ? 'bg-emerald-600 text-white' : 
+                                    'bg-amber-500 text-zinc-950'
+                                  }`}>
+                                    {product.badge}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-zinc-400 text-xs mt-1 line-clamp-2 max-w-[80%]">{product.description}</p>
+                            </div>
+                            <div className="text-white font-mono text-xl text-right">
+                              ${Number(product.price).toFixed(2)}
+                            </div>
+                            <div className="text-green-400 font-black font-mono text-2xl text-right w-20">
+                              ${(Number(product.price) + 50).toFixed(2)}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Footer Acompañamientos */}
+                      <div className="mt-4 pt-4 border-t border-zinc-800">
+                        <div className="flex items-center gap-2 mb-2">
+                          <span className="text-amber-500">■</span>
+                          <span className="text-amber-500 text-xs font-black uppercase tracking-widest">ACOMPAÑAMIENTOS</span>
+                        </div>
+                        <div className="grid grid-cols-4 gap-2">
+                          {availableProducts.slice(0, 4).map((p) => (
+                            <div key={p.id} className="flex flex-col">
+                              <span className="text-white text-xs font-bold truncate">{p.name}</span>
+                              <span className="text-amber-400 font-mono text-xs">${Number(p.price).toFixed(2)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Columna Derecha */}
+                    <div className="w-[45%] h-full flex flex-col bg-zinc-900/50">
+                      {/* Destacado Superior */}
+                      {(() => {
+                        const heroProduct = screenProducts.find(p => p.isFeatured) || screenProducts[0];
+                        return heroProduct ? (
+                          <div className="h-[35%] bg-gradient-to-br from-amber-600 to-orange-700 p-6 flex flex-col relative overflow-hidden shrink-0">
+                            <div className="relative z-10 flex flex-col h-full justify-center">
+                              <span className="bg-black/20 text-white w-fit text-xs font-black uppercase px-3 py-1 rounded-full mb-2 flex items-center gap-1 shadow">
+                                ⭐ DESTACADO DE TEMPORADA
+                              </span>
+                              <h2 className="text-5xl font-black text-white uppercase leading-none mb-2">{heroProduct.name}</h2>
+                              <p className="text-white/80 text-sm max-w-[60%] line-clamp-2 mb-4">{heroProduct.description}</p>
+                              <div className="flex items-end gap-3 mt-auto">
+                                <div className="bg-amber-300 text-black px-4 py-2 rounded-full font-black text-3xl font-mono shadow-xl flex items-center gap-2">
+                                  ${Number(heroProduct.price).toFixed(2)}
+                                  {heroProduct.originalPrice && (
+                                    <span className="text-black/50 text-lg line-through font-medium">${Number(heroProduct.originalPrice).toFixed(2)}</span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="absolute right-[-10%] top-[-10%] w-[60%] h-[120%] rotate-[-15deg] pointer-events-none">
+                              <img src={heroProduct.imageUrl} alt={heroProduct.name} className="w-full h-full object-contain drop-shadow-2xl" />
+                            </div>
+                          </div>
+                        ) : null;
+                      })()}
+
+                      {/* Zona Inferior Bebidas */}
+                      <div className="flex-1 flex flex-col p-6 overflow-hidden">
+                        <div className="flex items-center gap-2 border-b border-zinc-800 pb-2 mb-4">
+                          <span className="text-amber-500">■</span>
+                          <span className="text-amber-500 text-sm font-black uppercase tracking-widest">BAR DE CAFÉ & BEBIDAS</span>
+                        </div>
+                        <div className="flex-1 flex flex-col gap-4">
+                          {screenProducts.slice(5, 10).map((product) => (
+                            <div key={product.id} className="flex justify-between items-center">
+                              <div className="flex flex-col flex-1 pr-4">
+                                <h4 className="text-white font-bold text-lg uppercase leading-tight">{product.name}</h4>
+                                <p className="text-zinc-400 text-[11px] line-clamp-1">{product.description}</p>
+                              </div>
+                              <div className="flex gap-6 shrink-0">
+                                <div className="flex flex-col items-center">
+                                  <span className="text-zinc-500 text-[9px] font-bold">RED</span>
+                                  <span className="text-white font-mono text-lg">${Number(product.price).toFixed(2)}</span>
+                                </div>
+                                <div className="flex flex-col items-center w-12">
+                                  <span className="text-zinc-500 text-[9px] font-bold">GRD</span>
+                                  <span className="text-amber-400 font-mono text-lg">${(Number(product.price) + 20).toFixed(2)}</span>
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="mt-auto pt-4 border-t border-zinc-800 flex flex-col gap-3">
+                          <p className="text-zinc-500 text-[10px]">* Extras: Leche de Almendras +$15 | Leche de Avena +$20</p>
+                          {screen.qrEnabled && uiPrefs.showQr && (
+                            <div className="bg-zinc-800/60 border border-amber-500/30 rounded-2xl p-3 flex items-center justify-between mt-2 shadow-lg">
+                              <div className="flex flex-col gap-0.5">
+                                <span className="text-amber-500 font-bold text-xs uppercase flex items-center gap-1.5">
+                                  <Smartphone className="w-3.5 h-3.5" /> Ve el menú completo
+                                </span>
+                                <span className="text-zinc-400 text-[10px] leading-tight">Explora alérgenos, nutrición y<br/>carta digital extendida</span>
+                              </div>
+                              <div className="flex items-center gap-3">
+                                <span className="text-amber-500/50 text-xs font-black">──►</span>
+                                <div className="bg-white p-1.5 rounded-lg shadow-sm">
+                                  <QRCodeSVG value={qrUrl} size={64} level="M" />
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  // VERTICAL (PORTRAIT)
+                  <div className="grid grid-cols-3 w-full h-full bg-[#0d0d0d]">
+                    {/* Columna 1 */}
+                    <div className="border-r border-zinc-800 p-6 flex flex-col">
+                      <div className="mb-6 flex items-center gap-3">
+                        {tenant.logoUrl && <img src={tenant.logoUrl} alt="Logo" className="w-10 h-10 object-contain rounded" />}
+                        <h1 className="text-2xl font-black uppercase">
+                          <span className="text-white">{tenant.businessName.split(' ')[0]}</span>
+                          <span className="text-amber-500 ml-1">{tenant.businessName.substring(tenant.businessName.indexOf(' ') + 1)}</span>
+                        </h1>
+                      </div>
+                      <div className="flex items-center gap-2 border-b border-zinc-800 pb-2 mb-4">
+                        <span className="text-amber-500 text-sm font-black uppercase">■ HAMBURGUESAS</span>
+                      </div>
+                      <div className="flex-1 flex flex-col gap-6">
+                        {currentProducts.slice(0, 4).map((product) => (
+                          <div key={product.id} className="flex flex-col gap-2">
+                            <div className="flex items-center gap-3">
+                              <img src={product.imageUrl} alt={product.name} className="w-16 h-16 rounded-xl object-cover bg-zinc-900" />
+                              <div className="flex flex-col flex-1">
+                                <h3 className="text-white font-black text-lg uppercase">{product.name}</h3>
+                                {product.badge && <span className="text-[9px] bg-red-600 text-white w-fit px-1.5 rounded">{product.badge}</span>}
+                              </div>
+                            </div>
+                            <div className="flex justify-between items-end border-t border-zinc-800 pt-1 mt-1">
+                              <span className="text-zinc-400 text-xs">Precio Simple</span>
+                              <span className="text-white font-mono text-xl">${Number(product.price).toFixed(2)}</span>
+                            </div>
+                            <div className="flex justify-between items-end">
+                              <span className="text-amber-400 text-xs font-bold">Precio Combo</span>
+                              <span className="text-amber-400 font-mono text-xl font-black">${(Number(product.price) + 50).toFixed(2)}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Columna 2: Destacado */}
+                    <div className="border-r border-zinc-800 bg-gradient-to-b from-amber-600 to-orange-800 p-6 flex flex-col justify-center items-center relative overflow-hidden text-center">
+                      {(() => {
+                        const heroProduct = screenProducts.find(p => p.isFeatured) || screenProducts[0];
+                        return heroProduct ? (
+                          <>
+                            <span className="bg-black/30 text-white text-xs font-black uppercase px-3 py-1 rounded-full mb-6 z-10">
+                              ⭐ DESTACADO
+                            </span>
+                            <div className="w-full aspect-square relative z-10 mb-6">
+                              <img src={heroProduct.imageUrl} alt={heroProduct.name} className="w-full h-full object-contain drop-shadow-2xl" />
+                            </div>
+                            <h2 className="text-4xl font-black text-white uppercase leading-tight mb-4 z-10">{heroProduct.name}</h2>
+                            <p className="text-white/80 text-sm mb-6 z-10">{heroProduct.description}</p>
+                            <div className="bg-white text-black px-6 py-3 rounded-full font-black text-3xl font-mono shadow-xl z-10 mb-6">
+                              ${Number(heroProduct.price).toFixed(2)}
+                            </div>
+                            
+                            {screen.qrEnabled && uiPrefs.showQr && (
+                              <div className="bg-black/30 backdrop-blur border border-white/20 rounded-2xl p-3 flex items-center gap-4 z-10 w-full max-w-sm mb-4 text-left">
+                                <div className="bg-white p-1 rounded shrink-0">
+                                  <QRCodeSVG value={qrUrl} size={56} level="M" />
+                                </div>
+                                <div className="flex flex-col">
+                                  <span className="text-white font-bold text-sm leading-tight">Escanea para ver</span>
+                                  <span className="text-amber-200 text-xs">el menú completo en tu celular</span>
+                                </div>
+                              </div>
+                            )}
+                          </>
+                        ) : null;
+                      })()}
+                    </div>
+
+                    {/* Columna 3: Bebidas */}
+                    <div className="p-6 flex flex-col bg-zinc-900/30">
+                      <div className="flex items-center gap-2 border-b border-zinc-800 pb-2 mb-4">
+                        <span className="text-amber-500 text-sm font-black uppercase">■ BEBIDAS</span>
+                      </div>
+                      <div className="flex-1 flex flex-col gap-5">
+                        {screenProducts.slice(5, 10).map((product) => (
+                          <div key={product.id} className="flex flex-col gap-1 border-b border-zinc-800/50 pb-3">
+                            <h4 className="text-white font-bold text-lg uppercase">{product.name}</h4>
+                            <p className="text-zinc-400 text-xs line-clamp-1">{product.description}</p>
+                            <div className="flex gap-4 mt-1">
+                              <div className="flex flex-col">
+                                <span className="text-zinc-500 text-[9px] font-bold">RED</span>
+                                <span className="text-white font-mono text-base">${Number(product.price).toFixed(2)}</span>
+                              </div>
+                              <div className="flex flex-col">
+                                <span className="text-zinc-500 text-[9px] font-bold">GRD</span>
+                                <span className="text-amber-400 font-mono text-base font-bold">${(Number(product.price) + 20).toFixed(2)}</span>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1301,35 +1589,32 @@ function TvContent({
           Reemplaza la antigua cabecera superior y el ticker separado
       ───────────────────────────────────────────────────────────── */}
       {!isReproductor && !uiPrefs.hideAll && (
-        <footer className="relative z-20 h-14 bg-zinc-950/95 backdrop-blur-md border-t border-zinc-800/80 px-6 flex items-center justify-between shadow-2xl shrink-0">
+        <footer className="relative z-20 h-14 bg-white/95 dark:bg-zinc-950/95 text-slate-900 dark:text-white backdrop-blur-md border-t border-slate-200 dark:border-zinc-800/80 px-6 flex items-center justify-between shadow-2xl shrink-0 transition-colors duration-200">
           {/* Bloque Izquierdo: Identidad de Marca */}
           {uiPrefs.showBrand && (
             <div className="flex items-center gap-3 shrink-0 mr-4">
               {tenant.logoUrl ? (
-                <img
-                  src={tenant.logoUrl}
-                  alt={tenant.businessName}
-                  className="w-8 h-8 rounded-lg object-contain bg-white/5 p-0.5 border border-white/10"
-                />
+                <div className="w-8 h-8 rounded-full overflow-hidden border border-slate-200 dark:border-white/10 bg-zinc-800 flex items-center justify-center shrink-0">
+                  <img
+                    src={tenant.logoUrl}
+                    alt={tenant.businessName}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
               ) : (
-                <div className="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-500/30 flex items-center justify-center font-black text-amber-400 text-sm">
+                <div className="w-8 h-8 rounded-full bg-amber-500/20 border border-amber-500/30 flex items-center justify-center font-black text-amber-500 dark:text-amber-400 text-sm">
                   {tenant.businessName.charAt(0)}
                 </div>
               )}
-              <div className="leading-tight">
-                <span className="font-bold text-white text-sm tracking-tight block max-w-[200px] truncate">
-                  {tenant.businessName}
-                </span>
-                <span className="text-[10px] font-medium text-amber-400 tracking-wider uppercase block">
-                  {screen.screenName || 'Menú Digital'}
-                </span>
-              </div>
+              <span className="font-bold text-slate-900 dark:text-white text-sm sm:text-base tracking-tight block max-w-[260px] truncate">
+                {tenant.businessName}
+              </span>
             </div>
           )}
 
           {/* Bloque Central: Cintillo Ticker */}
           {screen.tickerEnabled && uiPrefs.showTicker && screen.tickerText ? (
-            <div className="flex-1 overflow-hidden mx-4 py-1 px-3 rounded-full bg-zinc-900/60 border border-zinc-800/60 text-xs font-semibold text-amber-300">
+            <div className="flex-1 overflow-hidden mx-4 py-1 px-3 rounded-full bg-slate-100/90 dark:bg-zinc-900/60 border border-slate-200/80 dark:border-zinc-800/60 text-xs font-semibold text-amber-700 dark:text-amber-300">
               <span className="animate-marquee inline-block whitespace-nowrap">
                 {screen.tickerText}
               </span>
@@ -1338,22 +1623,33 @@ function TvContent({
             <div className="flex-1" />
           )}
 
-          {/* Bloque Derecho: Reloj Digital y Código QR */}
-          <div className="flex items-center gap-4 shrink-0 ml-4">
+          {/* Bloque Derecho: Wi-Fi, Reloj Digital y Código QR (Sin selector de tema en la TV pública) */}
+          <div className="flex items-center gap-3 sm:gap-4 shrink-0 ml-4">
+            {/* Indicador de Wi-Fi condicional */}
+            {uiPrefs.showWifi && (
+              <div
+                className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-bold text-xs shadow-sm select-none"
+                title="Wi-Fi disponible"
+              >
+                <Wifi className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400 animate-pulse" />
+                <span className="font-mono text-[11px] uppercase tracking-wider hidden sm:inline">Wi-Fi</span>
+              </div>
+            )}
+
             {uiPrefs.showClock && (
-              <div className="flex items-center gap-1.5 font-mono text-sm font-bold text-zinc-300">
-                <Clock className="w-3.5 h-3.5 text-amber-400" />
+              <div className="flex items-center gap-1.5 font-mono text-sm font-bold text-slate-700 dark:text-zinc-300">
+                <Clock className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
                 <span>{currentTime}</span>
               </div>
             )}
 
             {screen.qrEnabled && uiPrefs.showQr && (
-              <div className="flex items-center gap-2.5 pl-3 border-l border-zinc-800">
+              <div className="flex items-center gap-2.5 pl-3 border-l border-slate-200 dark:border-zinc-800">
                 <div className="text-right hidden sm:block">
-                  <p className="text-[9px] font-black uppercase text-amber-400 tracking-wider">Menú Celular</p>
-                  <p className="text-[10px] font-bold text-zinc-300">Escanea aquí</p>
+                  <p className="text-[9px] font-black uppercase text-amber-600 dark:text-amber-400 tracking-wider">Menú Celular</p>
+                  <p className="text-[10px] font-bold text-slate-600 dark:text-zinc-300">Escanea aquí</p>
                 </div>
-                <div className="p-1 bg-white rounded-lg shadow shrink-0">
+                <div className="p-1 bg-white rounded-lg shadow shrink-0 border border-slate-100">
                   <QRCodeSVG value={qrUrl} size={36} level="M" />
                 </div>
               </div>
@@ -1364,7 +1660,8 @@ function TvContent({
 
       {/* ─────────────────────────────────────────────────────────────
           TOOLBAR FLOTANTE DE CONTROL RÁPIDO (Auto-ocultable tras 3.5s)
-          Permite activar Modo Cine (Ocultar Todo) o alternar elementos
+          Permite activar Modo Cine (Ocultar Todo), alternar elementos
+          y cambiar el Modo Claro / Oscuro desde los accesos directos
       ───────────────────────────────────────────────────────────── */}
       {!isPreview && (
         <div
@@ -1372,26 +1669,28 @@ function TvContent({
             showControls ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4 pointer-events-none'
           }`}
         >
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-900/90 backdrop-blur-xl border border-white/10 shadow-2xl text-xs text-zinc-300">
+          <div className="tv-floating-controls flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xl border border-slate-200/90 dark:border-white/10 shadow-[0_10px_35px_rgba(0,0,0,0.18)] dark:shadow-2xl text-xs text-slate-800 dark:text-zinc-200 transition-colors duration-200">
             <button
               onClick={() => togglePref('hideAll')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium transition ${
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold transition ${
                 uiPrefs.hideAll
-                  ? 'bg-amber-500 text-zinc-950 font-bold'
-                  : 'bg-white/5 hover:bg-white/10 text-zinc-300'
+                  ? 'bg-amber-500 text-zinc-950 font-black shadow-sm'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-white/10 dark:hover:bg-white/15 dark:text-zinc-200'
               }`}
               title="Modo Cine (Tecla H): Oculta todos los elementos y deja solo el contenido"
             >
-              {uiPrefs.hideAll ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+              {uiPrefs.hideAll ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
               <span>{uiPrefs.hideAll ? 'Modo Cine ON' : 'Cine'}</span>
             </button>
 
-            <span className="w-px h-3.5 bg-white/10" />
+            <span className="w-px h-3.5 bg-slate-300/80 dark:bg-white/10" />
 
             <button
               onClick={() => togglePref('showBrand')}
               className={`p-1.5 rounded-full transition ${
-                uiPrefs.showBrand ? 'text-white bg-white/10' : 'text-zinc-600 hover:text-zinc-400'
+                uiPrefs.showBrand
+                  ? 'text-slate-900 dark:text-white bg-slate-200 dark:bg-white/15'
+                  : 'text-slate-400 dark:text-zinc-500 hover:text-slate-800 dark:hover:text-zinc-200'
               }`}
               title="Mostrar/Ocultar Marca (Tecla B)"
             >
@@ -1401,7 +1700,9 @@ function TvContent({
             <button
               onClick={() => togglePref('showClock')}
               className={`p-1.5 rounded-full transition ${
-                uiPrefs.showClock ? 'text-amber-400 bg-amber-400/10' : 'text-zinc-600 hover:text-zinc-400'
+                uiPrefs.showClock
+                  ? 'text-amber-600 dark:text-amber-400 bg-amber-500/15 dark:bg-amber-400/15'
+                  : 'text-slate-400 dark:text-zinc-500 hover:text-slate-800 dark:hover:text-zinc-200'
               }`}
               title="Mostrar/Ocultar Reloj (Tecla C)"
             >
@@ -1412,7 +1713,9 @@ function TvContent({
               <button
                 onClick={() => togglePref('showQr')}
                 className={`p-1.5 rounded-full transition ${
-                  uiPrefs.showQr ? 'text-sky-400 bg-sky-400/10' : 'text-zinc-600 hover:text-zinc-400'
+                  uiPrefs.showQr
+                    ? 'text-sky-600 dark:text-sky-400 bg-sky-500/15 dark:bg-sky-400/15'
+                    : 'text-slate-400 dark:text-zinc-500 hover:text-slate-800 dark:hover:text-zinc-200'
                 }`}
                 title="Mostrar/Ocultar QR (Tecla Q)"
               >
@@ -1423,8 +1726,10 @@ function TvContent({
             {screen.tickerEnabled && (
               <button
                 onClick={() => togglePref('showTicker')}
-                className={`px-2 py-1 rounded-full text-[10px] font-bold transition ${
-                  uiPrefs.showTicker ? 'text-amber-300 bg-amber-500/10' : 'text-zinc-600 hover:text-zinc-400'
+                className={`px-2 py-1 rounded-full text-[10px] font-black transition ${
+                  uiPrefs.showTicker
+                    ? 'text-amber-700 dark:text-amber-300 bg-amber-500/20 dark:bg-amber-500/15'
+                    : 'text-slate-400 dark:text-zinc-500 hover:text-slate-800 dark:hover:text-zinc-200'
                 }`}
                 title="Mostrar/Ocultar Cintillo (Tecla T)"
               >
@@ -1432,11 +1737,28 @@ function TvContent({
               </button>
             )}
 
-            <span className="w-px h-3.5 bg-white/10" />
+            <button
+              onClick={() => togglePref('showWifi')}
+              className={`p-1.5 rounded-full transition ${
+                uiPrefs.showWifi
+                  ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 dark:bg-emerald-400/15'
+                  : 'text-slate-400 dark:text-zinc-500 hover:text-slate-800 dark:hover:text-zinc-200'
+              }`}
+              title="Mostrar/Ocultar Wi-Fi (Tecla W)"
+            >
+              <Wifi className="w-3.5 h-3.5" />
+            </button>
+
+            <span className="w-px h-3.5 bg-slate-300/80 dark:bg-white/10" />
+
+            {/* Alternador de Modo Claro / Oscuro exclusivo para los accesos rápidos */}
+            <ThemeToggle variant="icon" size="sm" />
+
+            <span className="w-px h-3.5 bg-slate-300/80 dark:bg-white/10" />
 
             <button
               onClick={toggleFullscreen}
-              className="p-1.5 rounded-full text-zinc-300 hover:text-white hover:bg-white/10 transition"
+              className="p-1.5 rounded-full text-slate-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition"
               title="Pantalla Completa (Tecla F)"
             >
               <Maximize2 className="w-3.5 h-3.5" />

@@ -1,6 +1,6 @@
 export type LicenseStatus = 'trial' | 'active' | 'expired' | 'paused';
 
-export type DisplayMode = 'super' | 'banners' | 'cadena' | 'reproductor';
+export type DisplayMode = 'super' | 'banners' | 'cadena' | 'reproductor' | 'menu';
 
 export type ScreenOrientation = 'landscape' | 'portrait';
 
