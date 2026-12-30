@@ -1,7 +1,8 @@
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from 'next/server';
-import { fuseScreens, dissolveFusion } from '@/lib/db/queries';
+import { requireTenantAccess } from '@/lib/api-auth';
+import { fuseScreens, dissolveFusion, getScreensByTenant } from '@/lib/db/queries';
 
 export async function POST(req: NextRequest) {
   try {
@@ -12,11 +13,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'tenantId es obligatorio' }, { status: 400 });
     }
 
+    const denied = await requireTenantAccess(req, tenantId);
+
+    if (denied) return denied;
+
     if (action === 'fuse') {
       if (!Array.isArray(screenIds) || screenIds.length < 2 || screenIds.length > 4) {
         return NextResponse.json({ error: 'Se requieren entre 2 y 4 pantallas para fusionar' }, { status: 400 });
       }
-      const updatedScreens = await fuseScreens(tenantId, screenIds, layout || 'complementary');
+      const owned = new Set((await getScreensByTenant(tenantId)).map((s) => s.id));
+      if (!screenIds.every((sid: string) => owned.has(sid))) {
+        return NextResponse.json({ error: 'Pantallas inválidas' }, { status: 403 });
+      }const updatedScreens = await fuseScreens(tenantId, screenIds, layout || 'complementary');
       return NextResponse.json({ success: true, screens: updatedScreens });
     }
 
@@ -30,7 +38,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ error: 'Acción inválida. Usa "fuse" o "dissolve"' }, { status: 400 });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('[API]', err);
+    return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
 }

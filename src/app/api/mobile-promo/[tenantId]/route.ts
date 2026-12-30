@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from 'next/server';
+import { requireTenantAccess } from '@/lib/api-auth';
 import { getMobilePromo, upsertMobilePromo } from '@/lib/db/queries';
 
 export async function GET(
@@ -13,8 +14,8 @@ export async function GET(
     if (!promo) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     return NextResponse.json(promo);
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('[API]', err);
+    return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
 }
 
@@ -24,11 +25,13 @@ export async function PATCH(
 ) {
   try {
     const { tenantId } = await params;
+    const denied = await requireTenantAccess(req, tenantId);
+    if (denied) return denied;
     const body = await req.json();
     const promo = await upsertMobilePromo(tenantId, body);
     return NextResponse.json(promo);
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('[API]', err);
+    return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
 }

@@ -2,8 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { writeFile, mkdir } from 'fs/promises';
 import path from 'path';
 import { uploadToCloudinary, isCloudinaryConfigured } from '@/lib/cloudinary';
+import { hasAnySession, unauthorized } from '@/lib/api-auth';
+import { rateLimit, clientIp, TOO_MANY } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
+
+const ALLOWED_IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const ALLOWED_VIDEO = ['video/mp4', 'video/webm', 'video/quicktime'];
+const ALLOWED_EXT = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.mp4', '.webm', '.mov'];
 
 // Límite de tamaño: 20 MB para imágenes, 60 MB para videos
 const MAX_IMAGE_SIZE = 20 * 1024 * 1024; // 20 MB
@@ -11,9 +17,16 @@ const MAX_VIDEO_SIZE = 60 * 1024 * 1024; // 60 MB
 
 export async function POST(request: NextRequest) {
   try {
+    if (!hasAnySession(request)) return unauthorized();
+    if (!rateLimit(`upload:${clientIp(request)}`, 60, 60 * 60 * 1000)) {
+      return NextResponse.json(TOO_MANY, { status: 429 });
+    }
     const formData = await request.formData();
     const file = formData.get('file') as File | null;
-    const folder = (formData.get('folder') as string) || 'pantalla-tv/media';
+    const rawFolder = (formData.get('folder') as string) || '';
+    // Carpeta controlada por el servidor: se ignora cualquier ruta sospechosa del cliente
+    const sub = /^[a-zA-Z0-9_-]{1,40}(\/[a-zA-Z0-9_-]{1,40})?$/.test(rawFolder.replace(/^pantalla-tv\//, '')) ? rawFolder.replace(/^pantalla-tv\//, '') : 'media';
+    const folder = `pantalla-tv/${sub}`;
 
     if (!file) {
       return NextResponse.json(
@@ -24,8 +37,8 @@ export async function POST(request: NextRequest) {
 
     // Validar tipo de archivo (imágenes y videos)
     const mimeType = file.type || '';
-    const isImage = mimeType.startsWith('image/');
-    const isVideo = mimeType.startsWith('video/');
+    const isImage = ALLOWED_IMAGE.includes(mimeType);
+    const isVideo = ALLOWED_VIDEO.includes(mimeType);
 
     if (!isImage && !isVideo) {
       return NextResponse.json(
@@ -90,7 +103,8 @@ export async function POST(request: NextRequest) {
       await mkdir(uploadDir, { recursive: true });
 
       const originalName = file.name || 'archivo';
-      const ext = path.extname(originalName).toLowerCase() || (isImage ? '.jpg' : '.mp4');
+      const rawExt = path.extname(originalName).toLowerCase();
+      const ext = ALLOWED_EXT.includes(rawExt) ? rawExt : (isImage ? '.jpg' : '.mp4');
       const cleanBaseName = path
         .basename(originalName, ext)
         .toLowerCase()

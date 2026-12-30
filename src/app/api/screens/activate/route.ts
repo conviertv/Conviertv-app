@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { queryDb } from '@/lib/db/client';
 import { SCREEN_SELECT_COLS } from '@/lib/db/queries';
 import { Screen } from '@/lib/types';
+import { rateLimit, clientIp, TOO_MANY } from '@/lib/rate-limit';
 
 // POST /api/screens/activate
 // body: { pairingCode: string; slug: string }
@@ -11,6 +12,9 @@ import { Screen } from '@/lib/types';
 // El código en sí es la autorización (solo el dueño sabe los códigos).
 export async function POST(req: NextRequest) {
   try {
+    if (!rateLimit(`activate:${clientIp(req)}`, 15, 10 * 60 * 1000)) {
+      return NextResponse.json(TOO_MANY, { status: 429 });
+    }
     const { pairingCode, slug } = await req.json();
     if (!pairingCode || !slug) {
       return NextResponse.json({ error: 'pairingCode y slug son requeridos' }, { status: 400 });
@@ -70,7 +74,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ screen: updated[0] });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('[API]', err);
+    return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
 }

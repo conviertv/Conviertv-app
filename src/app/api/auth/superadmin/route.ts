@@ -1,22 +1,29 @@
 export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
-import { createSessionToken } from '@/lib/auth';
+import { createSessionToken, safeEqual, SUPERADMIN_SESSION_MAX_AGE } from '@/lib/auth';
+import { rateLimit, clientIp, TOO_MANY } from '@/lib/rate-limit';
 
-const SUPERADMIN_PASSWORD = process.env.SUPERADMIN_PASSWORD ?? '';
+function isHttps(req: NextRequest): boolean {
+  return req.headers.get('x-forwarded-proto') === 'https' || req.nextUrl.protocol === 'https:';
+}
 
 // POST /api/auth/superadmin
 // body: { password: string }
 export async function POST(req: NextRequest) {
   try {
+    const superadminPassword = process.env.SUPERADMIN_PASSWORD ?? '';
+    if (!rateLimit(`sa-login:${clientIp(req)}`, 5, 15 * 60 * 1000)) {
+      return NextResponse.json(TOO_MANY, { status: 429 });
+    }
     const { password } = await req.json();
-    if (!SUPERADMIN_PASSWORD) {
+    if (!superadminPassword) {
       return NextResponse.json(
         { error: 'SUPERADMIN_PASSWORD no configurada en el servidor' },
         { status: 500 },
       );
     }
-    if (password !== SUPERADMIN_PASSWORD) {
+    if (typeof password !== 'string' || !safeEqual(password, superadminPassword)) {
       return NextResponse.json({ error: 'Contraseña incorrecta' }, { status: 401 });
     }
 
@@ -26,22 +33,24 @@ export async function POST(req: NextRequest) {
     res.cookies.set('ptv_superadmin', token, {
       httpOnly: true,
       sameSite: 'lax',
+      secure: isHttps(req),
       path: '/',
-      maxAge: 60 * 60 * 24,
+      maxAge: SUPERADMIN_SESSION_MAX_AGE,
     });
     return res;
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('[API]', err);
+    return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
 }
 
 // DELETE /api/auth/superadmin → logout
-export async function DELETE() {
+export async function DELETE(req: NextRequest) {
   const res = NextResponse.json({ ok: true });
   res.cookies.set('ptv_superadmin', '', {
     httpOnly: true,
     sameSite: 'lax',
+    secure: isHttps(req),
     path: '/',
     maxAge: 0,
   });

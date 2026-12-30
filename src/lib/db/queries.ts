@@ -9,14 +9,17 @@ function newId(): string {
   return 'id-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
 }
 
-// Lista pura de columnas con alias camelCase (SIN "FROM tabla" ni datos confidenciales como admin_pin)
+// Lista pura de columnas con alias camelCase (SIN "FROM tabla" ni admin_pin: ver TENANT_SELECT_COLS_PIN)
 const TENANT_SELECT_COLS = `
   id, license_key as "licenseKey", slug, business_name as "businessName",
   logo_url as "logoUrl", owner_email as "ownerEmail", phone, currency,
   license_status as "licenseStatus", trial_ends_at as "trialEndsAt",
   license_expires_at as "licenseExpiresAt", max_screens as "maxScreens",
   max_banners as "maxBanners", is_premium_enabled as "isPremiumEnabled",
-  total_qr_scans as "totalQrScans", COALESCE(admin_pin, '000000') as "adminPin", created_at as "createdAt"`;
+  total_qr_scans as "totalQrScans", created_at as "createdAt"`;
+
+// Solo para superadmin o el dueño autenticado del negocio
+const TENANT_SELECT_COLS_PIN = `${TENANT_SELECT_COLS}, COALESCE(admin_pin, '000000') as "adminPin"`;
 
 export const SCREEN_SELECT_COLS = `
   id, tenant_id as "tenantId", screen_name as "screenName",
@@ -72,16 +75,16 @@ function buildSet(
 // ─── Tenants ─────────────────────────────────────────────────────────────────
 
 export async function getAllTenants(): Promise<Tenant[]> {
-  return queryDb<Tenant>(`SELECT ${TENANT_SELECT_COLS} FROM tenants`);
+  return queryDb<Tenant>(`SELECT ${TENANT_SELECT_COLS_PIN} FROM tenants`);
 }
 
-export async function getTenantBySlug(slug: string): Promise<Tenant | null> {
-  const rows = await queryDb<Tenant>(`SELECT ${TENANT_SELECT_COLS} FROM tenants WHERE slug = $1`, [slug]);
+export async function getTenantBySlug(slug: string, withPin = false): Promise<Tenant | null> {
+  const rows = await queryDb<Tenant>(`SELECT ${withPin ? TENANT_SELECT_COLS_PIN : TENANT_SELECT_COLS} FROM tenants WHERE slug = $1`, [slug]);
   return rows[0] ?? null;
 }
 
-export async function getTenantById(id: string): Promise<Tenant | null> {
-  const rows = await queryDb<Tenant>(`SELECT ${TENANT_SELECT_COLS} FROM tenants WHERE id = $1`, [id]);
+export async function getTenantById(id: string, withPin = false): Promise<Tenant | null> {
+  const rows = await queryDb<Tenant>(`SELECT ${withPin ? TENANT_SELECT_COLS_PIN : TENANT_SELECT_COLS} FROM tenants WHERE id = $1`, [id]);
   return rows[0] ?? null;
 }
 
@@ -134,7 +137,7 @@ export async function updateTenant(
   values.push(id);
   const rows = await queryDb<Tenant>(
     `UPDATE tenants SET ${setClauses.join(', ')} WHERE id = $${nextIndex}
-     RETURNING ${TENANT_SELECT_COLS}`,
+     RETURNING ${TENANT_SELECT_COLS_PIN}`,
     values,
   );
   return rows[0] ?? null;

@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from 'next/server';
+import { requireTenantAccess } from '@/lib/api-auth';
 import { getProductsByTenant, createProduct } from '@/lib/db/queries';
 
 export async function GET(req: NextRequest) {
@@ -10,13 +11,15 @@ export async function GET(req: NextRequest) {
     const products = await getProductsByTenant(tenantId);
     return NextResponse.json(products);
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('[API]', err);
+    return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
+    const denied = await requireTenantAccess(req, (await req.clone().json()).tenantId);
+    if (denied) return denied;
     const body = await req.json();
     if (!body.categoryId || typeof body.categoryId !== 'string' || !body.categoryId.trim()) {
       return NextResponse.json(
@@ -46,7 +49,7 @@ export async function POST(req: NextRequest) {
     const product = await createProduct(body);
     return NextResponse.json(product, { status: 201 });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('[API]', err);
+    return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
 }

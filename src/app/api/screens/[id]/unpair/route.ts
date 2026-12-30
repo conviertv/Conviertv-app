@@ -31,7 +31,7 @@ export async function DELETE(
     const updated = await unpairScreen(id);
     return NextResponse.json({ screen: updated });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('[API]', err);
+    return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
 }

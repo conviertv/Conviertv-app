@@ -1,6 +1,8 @@
 export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
+import { isSuperadmin } from '@/lib/api-auth';
+import { rateLimit, clientIp, TOO_MANY } from '@/lib/rate-limit';
 import { Resend } from 'resend';
 import { getTenantById } from '@/lib/db/queries';
 import { queryDb } from '@/lib/db/client';
@@ -30,6 +32,15 @@ export async function POST(req: NextRequest) {
     const tenant = await getTenantById(tenantId);
     if (!tenant) {
       return NextResponse.json({ error: 'Tenant no encontrado' }, { status: 404 });
+    }
+
+    // Solo superadmin, o el correo inicial de un negocio recién creado (registro público)
+    const isRecent = Date.now() - new Date(tenant.createdAt).getTime() < 15 * 60 * 1000;
+    if (!isSuperadmin(req) && !isRecent) {
+      return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+    }
+    if (!isSuperadmin(req) && !rateLimit(`welcome:${clientIp(req)}`, 10, 60 * 60 * 1000)) {
+      return NextResponse.json(TOO_MANY, { status: 429 });
     }
 
     // Obtener la primera pantalla del tenant para el código de emparejamiento
@@ -77,8 +88,8 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: true, sentTo: tenant.ownerEmail });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('[API]', err);
+    return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
 }
 
@@ -97,7 +108,18 @@ interface EmailData {
   trialEndsAt:   string;
 }
 
-function buildEmailHtml(d: EmailData): string {
+const escHtml = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+function buildEmailHtml(input: EmailData): string {
+  const d: EmailData = {
+    ...input,
+    businessName: escHtml(input.businessName),
+    ownerEmail: escHtml(input.ownerEmail),
+    screenName: input.screenName ? escHtml(input.screenName) : null,
+    pairingCode: input.pairingCode ? escHtml(input.pairingCode) : null,
+    adminPin: escHtml(input.adminPin),
+  };
   const trialDate = new Date(d.trialEndsAt).toLocaleDateString('es-MX', {
     year: 'numeric', month: 'long', day: 'numeric',
   });

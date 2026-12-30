@@ -1,15 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDbPool } from "@/lib/db/client";
+import { safeEqual } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 function isAuthorized(req: NextRequest): boolean {
-  const secretParam = req.nextUrl.searchParams.get("secret");
   const headerSecret = req.headers.get("x-db-secret");
   const internalSecret = process.env.DB_INTERNAL_SECRET;
 
-  if (!internalSecret) return false;
-  return secretParam === internalSecret || headerSecret === internalSecret;
+  if (!internalSecret || !headerSecret) return false;
+  return safeEqual(headerSecret, internalSecret);
 }
 
 export async function GET(req: NextRequest) {

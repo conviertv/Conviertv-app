@@ -1,6 +1,10 @@
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'crypto';
+import { isSuperadmin, hasAdminSession, requireSuperadmin } from '@/lib/api-auth';
+import { isValidSlug } from '@/lib/auth';
+import { rateLimit, clientIp, TOO_MANY } from '@/lib/rate-limit';
 import {
   getAllTenants,
   getTenantBySlug,
@@ -17,7 +21,7 @@ export async function GET(req: NextRequest) {
   try {
     const slug = req.nextUrl.searchParams.get('slug');
     if (slug) {
-      const tenant = await getTenantBySlug(slug);
+      const tenant = await getTenantBySlug(slug, isSuperadmin(req) || hasAdminSession(req, slug));
       if (!tenant) return NextResponse.json({ error: 'Not found' }, { status: 404 });
       const lic = checkTenantLicense(tenant);
       return NextResponse.json({
@@ -25,6 +29,8 @@ export async function GET(req: NextRequest) {
         isLicenseExpired: lic.isExpired,
       });
     }
+    const denied = requireSuperadmin(req);
+    if (denied) return denied;
     const tenants = await getAllTenants();
     const enriched = tenants.map((t) => ({
       ...t,
@@ -32,14 +38,23 @@ export async function GET(req: NextRequest) {
     }));
     return NextResponse.json(enriched);
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('[API]', err);
+    return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
+    const superadmin = isSuperadmin(req);
+    if (!superadmin && !rateLimit(`register:${clientIp(req)}`, 5, 60 * 60 * 1000)) {
+      return NextResponse.json(TOO_MANY, { status: 429 });
+    }
+    if (typeof body.slug !== 'string' || !isValidSlug(body.slug)) {
+      return NextResponse.json({ error: 'Slug inválido: usa 2-60 caracteres en minúsculas, números o guiones.' }, { status: 400 });
+    }
+    const day = 24 * 60 * 60 * 1000;
+    const adminPin = /^\d{6}$/.test(String(body.adminPin ?? '')) ? String(body.adminPin) : String(crypto.randomInt(100000, 1000000));
 
     // Validar slug duplicado
     if (body.slug) {
@@ -51,26 +66,26 @@ export async function POST(req: NextRequest) {
 
     // 1. Crear tenant
     const tenant = await createTenant({
-      licenseKey: body.licenseKey || `LCN-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+      licenseKey: (superadmin && body.licenseKey) || `LCN-${new Date().getFullYear()}-${crypto.randomInt(100000, 1000000)}`,
       slug: body.slug,
       businessName: body.businessName,
       logoUrl: body.logoUrl || null,
       ownerEmail: body.ownerEmail,
       phone: body.phone || null,
       currency: body.currency || 'MXN',
-      licenseStatus: body.licenseStatus || 'active',
-      trialEndsAt: body.trialEndsAt || new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
-      licenseExpiresAt: body.licenseExpiresAt || new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
-      maxScreens: body.maxScreens || 3,
-      maxBanners: body.maxBanners || 10,
-      isPremiumEnabled: body.isPremiumEnabled ?? true,
-      adminPin: body.adminPin || '123456',
+      licenseStatus: superadmin ? (body.licenseStatus || 'active') : 'trial',
+      trialEndsAt: (superadmin && body.trialEndsAt) || new Date(Date.now() + 14 * day).toISOString(),
+      licenseExpiresAt: (superadmin && body.licenseExpiresAt) || new Date(Date.now() + (superadmin ? 365 : 14) * day).toISOString(),
+      maxScreens: superadmin ? (body.maxScreens || 3) : 3,
+      maxBanners: superadmin ? (body.maxBanners || 10) : 10,
+      isPremiumEnabled: true,
+      adminPin,
     });
 
     // 2. Crear las 3 pantallas base con sus códigos únicos
     const slotNames = ['Mostrador', 'Terraza / Bar', 'Comedor / Entrada'];
     for (let i = 0; i < 3; i++) {
-      const randomCode = `TV-${Math.floor(1000 + Math.random() * 9000)}`;
+      const randomCode = `TV-${crypto.randomInt(100000, 1000000)}`;
       await createScreen({
         tenantId: tenant.id,
         screenName: `Pantalla ${i + 1} - ${slotNames[i]}`,
@@ -135,7 +150,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(tenant, { status: 201 });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('[API]', err);
+    return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
 }

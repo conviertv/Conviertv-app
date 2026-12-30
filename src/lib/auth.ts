@@ -1,6 +1,32 @@
 import crypto from 'crypto';
 
-const SESSION_SECRET = process.env.SESSION_SECRET || 'convier_tv_session_secret_key_2026_prod';
+let devFallbackSecret: string | null = null;
+
+// El secreto se resuelve en el primer uso (no al importar) para no romper `next build`.
+function getSessionSecret(): string {
+  const secret = process.env.SESSION_SECRET;
+  if (secret && secret.length >= 16) return secret;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('SESSION_SECRET no está configurada (mínimo 16 caracteres).');
+  }
+  // Solo desarrollo: secreto aleatorio por proceso
+  if (!devFallbackSecret) devFallbackSecret = crypto.randomBytes(32).toString('hex');
+  return devFallbackSecret;
+}
+
+export const SUPERADMIN_SESSION_MAX_AGE = 60 * 60 * 24; // 24 h
+export const ADMIN_SESSION_MAX_AGE = 60 * 60 * 24 * 7; // 7 días
+
+export function isValidSlug(slug: string): boolean {
+  return /^[a-z0-9][a-z0-9-]{1,59}$/.test(slug);
+}
+
+/** Comparación de cadenas en tiempo constante. */
+export function safeEqual(a: string, b: string): boolean {
+  const ha = crypto.createHash('sha256').update(a).digest();
+  const hb = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
 
 export interface SessionPayload {
   role: 'admin' | 'superadmin';
@@ -19,7 +45,7 @@ export function createSessionToken(payload: { role: 'admin' | 'superadmin'; slug
   };
   const data = Buffer.from(JSON.stringify(fullPayload)).toString('base64url');
   const signature = crypto
-    .createHmac('sha256', SESSION_SECRET)
+    .createHmac('sha256', getSessionSecret())
     .update(data)
     .digest('base64url');
   return `${data}.${signature}`;
@@ -33,7 +59,7 @@ export function verifySessionToken(
   token: string | undefined | null,
   expectedRole: 'admin' | 'superadmin',
   expectedSlug?: string,
-  maxAgeSeconds: number = 60 * 60 * 24 * 7, // 7 días
+  maxAgeSeconds: number = ADMIN_SESSION_MAX_AGE,
 ): boolean {
   if (!token || typeof token !== 'string') return false;
 
@@ -43,10 +69,15 @@ export function verifySessionToken(
   const [data, signature] = parts;
   if (!data || !signature) return false;
 
-  const expectedSignature = crypto
-    .createHmac('sha256', SESSION_SECRET)
-    .update(data)
-    .digest('base64url');
+  let expectedSignature: string;
+  try {
+    expectedSignature = crypto
+      .createHmac('sha256', getSessionSecret())
+      .update(data)
+      .digest('base64url');
+  } catch {
+    return false;
+  }
 
   // Comparación de tiempo constante contra timing attacks
   const sigBuffer = Buffer.from(signature);
