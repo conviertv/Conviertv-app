@@ -464,28 +464,10 @@ export function ScreensTab({
 
       {/* SELECTOR HORIZONTAL DE PANTALLAS (DEVICE PILL BAR) */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
             <Tv className="w-3.5 h-3.5 text-amber-500" /> Pantallas Disponibles:
           </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setTvWizardOpen(true)}
-              className="text-xs font-bold text-amber-600 dark:text-amber-400 hover:text-amber-500 dark:hover:text-amber-300 transition flex items-center gap-1 py-1 px-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/20 active:scale-95"
-            >
-              <Sparkles className="w-3.5 h-3.5" /> Asistente Paso a Paso
-            </button>
-            {screens.length >= 2 && !activeFusionGroup && (
-              <button
-                type="button"
-                onClick={handleOpenFusionModal}
-                className="text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white transition flex items-center gap-1 py-1 px-2.5 rounded-xl bg-zinc-100 dark:bg-white/[0.06] hover:bg-zinc-200 dark:hover:bg-white/[0.12] border border-zinc-200 dark:border-white/[0.08] active:scale-95"
-              >
-                <Layers className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" /> Fusionar
-              </button>
-            )}
-          </div>
         </div>
 
         <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">

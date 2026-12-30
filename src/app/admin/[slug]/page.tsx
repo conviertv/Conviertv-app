@@ -65,6 +65,7 @@ import {
   UploadCloud,
   Info,
   Loader2,
+  Clipboard,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -505,6 +506,25 @@ function PinGate({ slug, onAuthenticated }: { slug: string; onAuthenticated: () 
 
   const digits = ['1','2','3','4','5','6','7','8','9','','0','⌫'];
 
+  const handlePaste = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      const cleaned = text.replace(/\D/g, '').slice(0, 6);
+      if (cleaned.length === 6) {
+        setPin(cleaned);
+        setError('');
+        submitPin(cleaned);
+      } else if (cleaned.length > 0) {
+        setPin(cleaned);
+        setError('');
+      } else {
+        setError('No hay un PIN válido en el portapapeles');
+      }
+    } catch {
+      setError('No se pudo acceder al portapapeles');
+    }
+  };
+
   return (
     <div className="min-h-screen bg-zinc-950 flex items-center justify-center px-4">
       <div className="w-full max-w-xs">
@@ -564,6 +584,16 @@ function PinGate({ slug, onAuthenticated }: { slug: string; onAuthenticated: () 
               </button>
             ))}
           </div>
+
+          {/* Botón pegar PIN */}
+          <button
+            disabled={loading}
+            onClick={handlePaste}
+            className="w-full flex items-center justify-center gap-2 h-11 rounded-2xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-sm font-semibold transition active:scale-95 disabled:opacity-40"
+          >
+            <Clipboard className="w-4 h-4" />
+            Pegar PIN del portapapeles
+          </button>
 
           {loading && (
             <p className="text-center text-xs text-amber-400 animate-pulse">Verificando...</p>
