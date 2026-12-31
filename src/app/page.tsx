@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
 import {
   Tv,
   QrCode,
@@ -16,371 +15,538 @@ import {
   Monitor,
   Sparkles,
   Play,
-  ChevronRight,
+  Plus,
+  ShoppingBag,
+  Wifi,
+  X,
+  Check,
 } from 'lucide-react';
+import { ThemeToggle } from '@/lib/theme';
 import { RegisterTrialModal } from '@/components/RegisterTrialModal';
+import { AccountLookupModal } from '@/components/AccountLookupModal';
 
-// ─── WhatsApp CTA ─────────────────────────────────────────────────────────────
+// ─── WhatsApp CTAs por intención ──────────────────────────────────────────────
 const WA_NUMBER = '5212281146267';
-const WA_MESSAGE = encodeURIComponent(
-  'Hola, quiero conocer más sobre ConvierTV y activar mi prueba gratuita de 14 días para mi negocio.'
-);
-const WA_URL = `https://wa.me/${WA_NUMBER}?text=${WA_MESSAGE}`;
+const waLink = (text: string) => `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(text)}`;
 
-// ─── Data ─────────────────────────────────────────────────────────────────────
+const WA_DEMO_URL = waLink(
+  'Hola ConvierTV, quiero ver una demo en vivo del sistema para mi negocio.',
+);
+const WA_MONTHLY_URL = waLink(
+  'Hola ConvierTV, me interesa activar el Plan Mensual ($249 MXN/mes) con hasta 3 pantallas.',
+);
+const WA_ANNUAL_URL = waLink(
+  'Hola ConvierTV, me interesa contratar el Plan Anual ($2,490 MXN/año) con 2 meses gratis y hasta 3 pantallas.',
+);
+const WA_EXTRA_SCREEN_URL = waLink(
+  'Hola ConvierTV, necesito agregar pantallas adicionales ($89 MXN c/u) a mi plan.',
+);
+const WA_SUPPORT_URL = waLink(
+  'Hola ConvierTV, tengo una duda sobre compatibilidad o planes y me gustaría recibir orientación.',
+);
+
+// ─── Datos ────────────────────────────────────────────────────────────────────
 
 const FEATURES = [
   {
     icon: Zap,
     title: 'Tiempo real desde tu celular',
-    desc: 'Cambia precios, agrega o pausa productos y actualiza tu pantalla al instante. Sin USB, sin cables, sin esperar.',
+    desc: 'Cambia precios, agrega o pausa artículos y actualiza tus pantallas al instante. Sin USB, sin cables, sin esperar.',
   },
   {
     icon: Layers,
-    title: '4 plantillas de display',
-    desc: 'SUPER (carrusel de productos), BANNERS (imágenes full-screen), CADENA (video + menú) y REPRODUCTOR (pantalla de comedor).',
+    title: '5 plantillas + Videowall (2 a 4 TVs)',
+    desc: 'Catálogo en Tarjetas, Banners Full-Screen, Video + Catálogo, Tablero / Lista, Reproductor / Live y fusión panorámica en hasta 4 pantallas.',
   },
   {
     icon: QrCode,
-    title: 'Catálogo QR interactivo',
-    desc: 'Tus clientes escanean el QR y acceden a tu catálogo completo con buscador en vivo. Tu portal, tu imagen.',
+    title: 'Catálogo QR con pedidos WhatsApp',
+    desc: 'Tus clientes escanean el QR en pantalla, exploran tu catálogo con buscador y envían su selección directo a tu WhatsApp.',
   },
   {
     icon: Clock,
     title: 'Programación por horarios',
-    desc: 'Configura qué categorías y plantillas aparecen en desayuno, comida y cena. El sistema lo cambia solo.',
+    desc: 'Define qué secciones aparecen en mañana, tarde o noche (incluye horarios nocturnos). El sistema cambia automáticamente.',
   },
   {
     icon: BarChart3,
-    title: 'Métricas reales',
-    desc: 'Cuántas personas escanearon tu QR, qué productos visitan más. Datos para saber qué te genera más ventas.',
+    title: 'Métricas reales de impacto',
+    desc: 'Visualiza cuántos escaneos QR generan tus pantallas cada día y qué artículos consultan más tus clientes.',
   },
   {
     icon: Monitor,
-    title: 'Múltiples pantallas',
-    desc: 'Controla varias TVs con distintas configuraciones desde el mismo panel. Ideal para sucursales o eventos.',
+    title: 'Hasta 8 pantallas por cuenta',
+    desc: 'Tu plan incluye 3 pantallas listas para usar y puedes sumar pantallas extra cuando crezcas, hasta 8 pantallas totales.',
   },
 ];
 
 const USE_CASES = [
-  { emoji: '🍽️', label: 'Restaurantes y cafeterías' },
-  { emoji: '🏪', label: 'Tiendas y abarrotes' },
-  { emoji: '🍺', label: 'Bares y antros' },
-  { emoji: '🏨', label: 'Hoteles y lobbies' },
-  { emoji: '🎪', label: 'Eventos y exposiciones' },
-  { emoji: '🏢', label: 'Corporativos y oficinas' },
-  { emoji: '💇', label: 'Salones de belleza y spas' },
+  { emoji: '🍽️', label: 'Restaurantes y cafés' },
+  { emoji: '🏪', label: 'Tiendas y comercios' },
+  { emoji: '🎓', label: 'Escuelas y videowalls' },
   { emoji: '🏥', label: 'Clínicas y consultorios' },
+  { emoji: '💇', label: 'Salones y spas' },
+  { emoji: '🏨', label: 'Hoteles y recepciones' },
+  { emoji: '🎪', label: 'Eventos y auditorios' },
+  { emoji: '🏢', label: 'Oficinas y corporativos' },
 ];
 
 const COMPATIBLE_TVS = [
-  { name: 'Samsung Smart TV', note: 'Tizen — excelente compatibilidad' },
-  { name: 'LG Smart TV', note: 'webOS — excelente compatibilidad' },
-  { name: 'Sony Bravia', note: 'Android TV / Google TV' },
-  { name: 'TCL', note: 'Android TV / Google TV' },
-  { name: 'Hisense', note: 'Android TV / Google TV' },
-  { name: 'Cualquier TV con navegador web', note: 'o con HDMI + Fire Stick / mini-PC (~$600 MXN)' },
+  { name: 'Samsung Smart TV', note: 'Tizen — compatibilidad nativa excelente' },
+  { name: 'LG Smart TV', note: 'webOS — compatibilidad nativa excelente' },
+  { name: 'Sony Bravia / TCL / Hisense', note: 'Android TV y Google TV' },
+  { name: 'Cualquier TV con navegador web', note: 'o por HDMI con Fire Stick / mini-PC (~$600 MXN)' },
 ];
 
 const INCOMPATIBLE_TVS = [
   {
-    name: 'Roku',
-    note: 'sistema cerrado, no permite apps web externas',
+    name: 'Roku TV',
+    note: 'Sistema cerrado que no incluye navegador web abierto.',
   },
 ];
 
-const TRIAL_FEATURES = [
-  'Todas las funciones incluidas',
-  'Hasta 3 pantallas conectadas',
-  'Panel admin completo',
-  'Catálogo QR para tus clientes',
-  'Sin tarjeta de crédito',
-];
-
-const ANNUAL_FEATURES = [
-  'Todo lo de la prueba gratuita',
-  'Pantallas ilimitadas del plan',
-  'Módulo premium (video en bucle)',
-  'Programación de horarios (dayparting)',
-  'Métricas de escaneos y productos',
-  'Soporte directo por WhatsApp',
-  'Actualizaciones incluidas',
+const ALL_INCLUDED_FEATURES = [
+  'Todas las herramientas incluidas (sin funciones bloqueadas)',
+  'Hasta 3 pantallas incluidas de base',
+  'Las 5 plantillas + Videowall sincronizado (2 a 4 TVs)',
+  'Videos MP4/YouTube y banners en alta resolución',
+  'Catálogo QR interactivo con carrito a WhatsApp',
+  'Programación automática por horarios (dayparting)',
+  'Métricas diarias de escaneos QR y vistas',
+  'Soporte directo por WhatsApp y actualizaciones',
 ];
 
 const PROBLEMS = [
-  'Para cambiar un precio tienes que reeditar el video completo.',
-  'No sabes cuántas personas realmente miran tus pantallas.',
-  'No puedes actualizarlo de noche desde tu casa.',
-  'Tu imagen visual no refleja lo profesional que es tu negocio.',
+  'Para cambiar un precio tienes que reeditar un video o imagen desde cero.',
+  'Dependes de memorias USB que se pierden o fallan en el peor momento.',
+  'No sabes cuántas personas realmente interactúan con tus pantallas.',
+  'Tu imagen visual en tienda no refleja la calidad de tu negocio.',
 ];
 
 const SOLUTIONS = [
-  'Edita precios, productos y promos desde tu teléfono en segundos.',
-  'Ve cuántos escaneos QR generó tu pantalla hoy.',
-  'Actualiza y programa tu contenido desde donde estés, cuando quieras.',
-  'Imagen profesional que conecta con el cliente desde el primer vistazo.',
+  'Actualiza precios, promos y disponibilidad desde tu celular en segundos.',
+  'Sincronización instantánea en la nube para 1 o hasta 8 pantallas.',
+  'Mide escaneos QR y artículos más vistos en tiempo real.',
+  'Diseño limpio, claro y moderno listo para cualquier giro.',
 ];
+
+const MOCKUP_ITEMS = [
+  { name: 'Matcha Latte Ceremonial', badge: 'NUEVO', price: '$85', orig: '$105', desc: 'Té verde ceremonial batido a mano con leche cremosa.' },
+  { name: 'Croissant de Almendra', badge: 'POPULAR', price: '$65', orig: null, desc: 'Horneado diario con crema de almendra tostada.' },
+  { name: 'Combo Mañana Studio', badge: '-20%', price: '$129', orig: '$160', desc: 'Bebida artesanal grande + pieza de repostería.' },
+];
+
+type PreviewMode = 'cards' | 'board' | 'video';
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function HomePage() {
   const [isTrialOpen, setIsTrialOpen] = useState(false);
+  const [isLoginOpen, setIsLoginOpen] = useState(false);
+  const [previewMode, setPreviewMode] = useState<PreviewMode>('cards');
 
   return (
-    <div
-      className="min-h-screen bg-white text-black selection:bg-[#0d44e8] selection:text-white"
-      style={{ fontFamily: 'var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif' }}
-    >
-
+    <div className="min-h-screen bg-slate-50 dark:bg-[#0f0f12] text-slate-900 dark:text-white selection:bg-blue-600 selection:text-white">
       {/* ── NAVBAR ─────────────────────────────────────────────────────────── */}
-      <header
-        className="sticky top-0 z-30 border-b border-black/[0.06] bg-white/90 backdrop-blur-md px-6"
-        style={{ height: '60px', display: 'flex', alignItems: 'center' }}
-      >
-        <div className="max-w-6xl mx-auto w-full flex items-center justify-between">
+      <header className="sticky top-0 z-30 h-16 border-b border-slate-200/80 dark:border-zinc-800/80 bg-white/90 dark:bg-[#141418]/90 backdrop-blur-md">
+        <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-2">
           {/* Wordmark */}
-          <div className="flex items-center gap-2.5">
-            <div
-              className="flex items-center justify-center text-white"
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 9,
-                background: 'linear-gradient(135deg, #0d44e8 0%, #174ef2 100%)',
-                boxShadow: 'rgba(13,68,232,0.25) 0px 4px 12px -2px',
-              }}
-            >
+          <a href="#" className="flex items-center gap-2.5 shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#0d44e8] to-[#174ef2] text-white flex items-center justify-center shadow-md shadow-blue-600/25">
               <Tv className="w-4 h-4" />
             </div>
-            <span
-              className="text-[#161618]"
-              style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.2px' }}
-            >
+            <span className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
               ConvierTV
             </span>
-          </div>
+          </a>
 
-          {/* Nav CTA */}
-          <button
-            type="button"
-            onClick={() => setIsTrialOpen(true)}
-            className="inline-flex items-center gap-1.5 text-white transition active:scale-95 cursor-pointer"
-            style={{
-              background: '#0d44e8',
-              borderRadius: 14,
-              paddingInline: 16,
-              paddingBlock: 8,
-              fontSize: 14,
-              fontWeight: 550,
-              border: '1px solid rgba(255,255,255,0.18)',
-              boxShadow: 'rgba(4,24,85,0.28) 0px 2px 6px -1px, rgba(66,174,247,0.48) 0px 6px 14px 0px inset',
-            }}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            Prueba gratis 14 días
-          </button>
+          {/* Enlaces de navegación desktop */}
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-zinc-400">
+            <a href="#funciones" className="hover:text-slate-900 dark:hover:text-white transition">
+              Funciones
+            </a>
+            <a href="#compatibilidad" className="hover:text-slate-900 dark:hover:text-white transition">
+              Compatibilidad
+            </a>
+            <a href="#planes" className="hover:text-slate-900 dark:hover:text-white transition">
+              Planes
+            </a>
+          </nav>
+
+          {/* Nav CTAs */}
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            <ThemeToggle variant="icon" size="sm" />
+            <button
+              type="button"
+              onClick={() => setIsLoginOpen(true)}
+              className="inline-flex items-center justify-center text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition active:scale-95 cursor-pointer px-2.5 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap"
+            >
+              <span className="sm:hidden">Entrar</span>
+              <span className="hidden sm:inline">Iniciar sesión</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsTrialOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white transition active:scale-95 cursor-pointer px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold shadow-md shadow-blue-600/25 whitespace-nowrap"
+            >
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span className="sm:hidden">Probar gratis</span>
+              <span className="hidden sm:inline">Prueba gratis 14 días</span>
+            </button>
+          </div>
         </div>
       </header>
 
       {/* ── HERO ───────────────────────────────────────────────────────────── */}
-      <section className="max-w-6xl mx-auto px-6 pt-24 pb-20 text-center relative">
-        {/* Atmospheric blue glow behind hero */}
+      <section className="relative overflow-hidden">
         <div
-          className="absolute inset-x-0 top-0 pointer-events-none"
-          style={{
-            height: 520,
-            background: 'radial-gradient(ellipse 80% 60% at 50% 0%, rgba(13,68,232,0.07) 0%, transparent 70%)',
-          }}
+          className="absolute inset-x-0 top-0 h-[540px] pointer-events-none bg-[radial-gradient(ellipse_75%_55%_at_50%_0%,rgba(23,78,242,0.12),transparent_70%)] dark:bg-[radial-gradient(ellipse_75%_55%_at_50%_0%,rgba(37,99,235,0.22),transparent_70%)]"
           aria-hidden="true"
         />
 
-        {/* Announcement badge */}
-        <div
-          className="inline-flex items-center gap-2 text-white mb-8"
-          style={{
-            background: '#0f0f12',
-            borderRadius: 14,
-            paddingBlock: 8,
-            paddingLeft: 8,
-            paddingRight: 13,
-            fontSize: 14,
-            fontWeight: 550,
-            letterSpacing: '0.14px',
-          }}
-        >
-          <Star className="w-3.5 h-3.5 text-[#174ef2]" />
-          14 días gratis · sin tarjeta · sin complicaciones
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-14 sm:pt-20 pb-16 sm:pb-20 text-center relative">
+          {/* Announcement badge */}
+          <div className="inline-flex items-center gap-2 rounded-full bg-slate-900 dark:bg-zinc-900 border border-slate-800 dark:border-zinc-700 text-white px-3.5 py-1.5 text-xs sm:text-sm font-semibold mb-7 shadow-sm">
+            <Star className="w-3.5 h-3.5 text-blue-400 fill-blue-400 shrink-0" />
+            <span>14 días gratis · sin tarjeta · todas las funciones</span>
+          </div>
+
+          {/* Display headline */}
+          <h1 className="mx-auto max-w-3xl text-4xl sm:text-5xl lg:text-[60px] font-bold tracking-tight leading-[1.08] text-slate-950 dark:text-white mb-6">
+            Tus pantallas,
+            <br />
+            <span className="inline-block bg-gradient-to-r from-blue-700 via-blue-600 to-sky-500 dark:from-blue-400 dark:via-blue-500 dark:to-sky-400 bg-clip-text text-transparent">
+              trabajando por ti
+            </span>
+          </h1>
+
+          {/* Supporting copy */}
+          <p className="mx-auto max-w-xl text-base sm:text-lg text-slate-600 dark:text-zinc-400 leading-relaxed mb-9">
+            Convierte cualquier Smart TV en cartelería digital profesional: catálogo dinámico,
+            videos, videowalls de hasta 4 pantallas y menú QR con pedidos por WhatsApp. Todo desde
+            tu celular, en segundos.
+          </p>
+
+          {/* CTA buttons */}
+          <div className="flex flex-col sm:flex-row gap-3 justify-center items-center max-w-md sm:max-w-none mx-auto">
+            <button
+              type="button"
+              onClick={() => setIsTrialOpen(true)}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm sm:text-[15px] px-6 py-3.5 rounded-2xl shadow-lg shadow-blue-600/25 transition active:scale-95 cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4 shrink-0" />
+              Comenzar prueba gratis (14 días)
+            </button>
+
+            <a
+              href={WA_DEMO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-white dark:bg-[#161618] hover:bg-slate-100 dark:hover:bg-zinc-900 text-slate-900 dark:text-white border border-slate-300 dark:border-zinc-700 font-semibold text-sm sm:text-[15px] px-6 py-3.5 rounded-2xl transition active:scale-95"
+            >
+              <Play className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+              Ver demo por WhatsApp
+            </a>
+          </div>
+
+          <p className="mt-5 text-xs sm:text-[13px] text-slate-500 dark:text-zinc-400">
+            Desde $249 MXN/mes · Sin tarjeta de crédito · Cancela cuando quieras
+          </p>
+
+          {/* ── PRODUCT SHOWCASE VISUAL (Smart TV + Smartphone QR) ── */}
+          <div className="mt-12 sm:mt-14 max-w-5xl mx-auto text-left">
+            {/* Selector de vista interactiva */}
+            <div className="flex items-center justify-center gap-1.5 mb-4 flex-wrap">
+              {(
+                [
+                  { id: 'cards', label: 'Catálogo en Tarjetas' },
+                  { id: 'board', label: 'Tablero / Lista' },
+                  { id: 'video', label: 'Video + Catálogo' },
+                ] as const
+              ).map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => setPreviewMode(mode.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    previewMode === mode.id
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'bg-white dark:bg-[#161618] border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-5 items-end">
+              {/* Smart TV Frame */}
+              <div className="lg:col-span-9 rounded-3xl bg-zinc-950 p-2.5 sm:p-3.5 shadow-2xl border border-zinc-800">
+                <div className="rounded-2xl overflow-hidden bg-slate-100 dark:bg-[#0f0f12] border border-slate-200 dark:border-zinc-800">
+                  {/* Contenido de pantalla simulada */}
+                  <div className="p-3.5 sm:p-5 min-h-[240px] sm:min-h-[300px] flex flex-col justify-between gap-3">
+                    {previewMode === 'cards' && (
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
+                        {MOCKUP_ITEMS.map((item) => (
+                          <div
+                            key={item.name}
+                            className="rounded-2xl bg-white dark:bg-[#161618] border border-slate-200 dark:border-zinc-800 overflow-hidden flex flex-col shadow-sm"
+                          >
+                            <div className="h-24 sm:h-28 bg-gradient-to-br from-blue-600/15 via-sky-500/10 to-slate-200/60 dark:from-blue-600/25 dark:via-indigo-900/30 dark:to-zinc-900 relative p-2.5 flex items-start justify-between">
+                              <span className="px-2 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold uppercase">
+                                {item.badge}
+                              </span>
+                              <Sparkles className="w-5 h-5 text-blue-600/40 dark:text-blue-400/50 self-center mx-auto" />
+                            </div>
+                            <div className="p-3 flex-1 flex flex-col justify-between gap-2">
+                              <div>
+                                <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-tight">
+                                  {item.name}
+                                </p>
+                                <p className="text-[11px] text-slate-500 dark:text-zinc-400 line-clamp-2 mt-0.5">
+                                  {item.desc}
+                                </p>
+                              </div>
+                              <div className="flex items-baseline gap-1.5 tabular-nums">
+                                <span className="text-base font-black text-blue-600 dark:text-blue-400">
+                                  {item.price}
+                                </span>
+                                {item.orig && (
+                                  <span className="text-[11px] line-through text-slate-400">
+                                    {item.orig}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {previewMode === 'board' && (
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 flex-1">
+                        <div className="sm:col-span-5 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white p-4 flex flex-col justify-between">
+                          <span className="self-start px-2.5 py-0.5 rounded-lg bg-white/20 text-[10px] font-bold uppercase">
+                            Destacado del día
+                          </span>
+                          <div className="mt-6">
+                            <p className="text-lg font-extrabold leading-tight">Combo Mañana Studio</p>
+                            <p className="text-xs text-blue-100 mt-1">
+                              Bebida artesanal grande + pieza de repostería recién horneada.
+                            </p>
+                            <p className="text-2xl font-black mt-2 tabular-nums">$129 MXN</p>
+                          </div>
+                        </div>
+                        <div className="sm:col-span-7 rounded-2xl bg-white dark:bg-[#161618] border border-slate-200 dark:border-zinc-800 p-4 space-y-2.5">
+                          <p className="text-xs font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-400 border-b border-slate-200 dark:border-zinc-800 pb-2">
+                            Bebidas y Repostería
+                          </p>
+                          {MOCKUP_ITEMS.map((item) => (
+                            <div
+                              key={item.name}
+                              className="flex items-center justify-between gap-2 text-xs sm:text-sm pb-2 border-b border-dashed border-slate-200 dark:border-zinc-800 last:border-0 last:pb-0"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-bold text-slate-900 dark:text-white truncate">
+                                  {item.name}
+                                </p>
+                                <p className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
+                                  {item.desc}
+                                </p>
+                              </div>
+                              <span className="font-extrabold text-blue-600 dark:text-blue-400 shrink-0 tabular-nums">
+                                {item.price}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {previewMode === 'video' && (
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 flex-1">
+                        <div className="sm:col-span-7 rounded-2xl bg-gradient-to-br from-slate-900 via-[#152042] to-blue-700 text-white p-5 flex flex-col justify-between min-h-[180px]">
+                          <div className="flex items-center justify-between">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 text-[10px] font-bold">
+                              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                              Video 1080p en bucle
+                            </span>
+                            <Play className="w-4 h-4 text-blue-300" />
+                          </div>
+                          <div>
+                            <p className="text-base sm:text-lg font-extrabold">
+                              Tu marca en movimiento 24/7
+                            </p>
+                            <p className="text-xs text-blue-100/80 mt-1">
+                              Sube videos MP4/WebM o reproduce enlaces de YouTube junto a tu catálogo.
+                            </p>
+                          </div>
+                        </div>
+                        <div className="sm:col-span-5 grid grid-cols-1 gap-2.5">
+                          {MOCKUP_ITEMS.slice(0, 2).map((item) => (
+                            <div
+                              key={item.name}
+                              className="rounded-xl bg-white dark:bg-[#161618] border border-slate-200 dark:border-zinc-800 p-3 flex items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0">
+                                <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase">
+                                  {item.badge}
+                                </span>
+                                <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                  {item.name}
+                                </p>
+                              </div>
+                              <span className="text-sm font-black text-blue-600 dark:text-blue-400 tabular-nums shrink-0">
+                                {item.price}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Dock TV simulado */}
+                  <div className="px-3.5 sm:px-5 py-2.5 bg-white dark:bg-[#141418] border-t border-slate-200 dark:border-zinc-800 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="w-7 h-7 rounded-lg bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
+                        A
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                          Aura Café &amp; Studio
+                        </p>
+                        <p className="text-[10px] text-slate-500 dark:text-zinc-400 truncate">
+                          Pantalla 1 · En vivo
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="hidden sm:flex items-center gap-2 text-[11px] font-semibold text-slate-600 dark:text-zinc-300 truncate">
+                      <span>¡20% OFF en bebidas artesanales hoy!</span>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[10px] font-bold">
+                        <Wifi className="w-3 h-3" /> En línea
+                      </span>
+                      <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-zinc-900 text-slate-900 dark:text-white font-mono text-xs font-bold tabular-nums">
+                        13:45
+                      </span>
+                      <div className="w-7 h-7 rounded-lg bg-white border border-slate-300 flex items-center justify-center text-slate-900">
+                        <QrCode className="w-4 h-4" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Smartphone QR Companion Frame */}
+              <div className="lg:col-span-3 rounded-3xl bg-zinc-950 p-2 shadow-2xl border border-zinc-800 max-w-xs mx-auto w-full">
+                <div className="rounded-2xl overflow-hidden bg-slate-50 dark:bg-[#0f0f12] border border-slate-200 dark:border-zinc-800 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <div className="w-6 h-6 rounded-lg bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center">
+                        A
+                      </div>
+                      <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                        Catálogo QR
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400">
+                      Sincronizado
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    {MOCKUP_ITEMS.slice(0, 2).map((item) => (
+                      <div
+                        key={item.name}
+                        className="p-2 rounded-xl bg-white dark:bg-[#161618] border border-slate-200 dark:border-zinc-800 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-bold text-slate-900 dark:text-white truncate">
+                            {item.name}
+                          </p>
+                          <p className="text-[11px] font-extrabold text-blue-600 dark:text-blue-400 tabular-nums">
+                            {item.price}
+                          </p>
+                        </div>
+                        <span className="w-6 h-6 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
+                          <Plus className="w-3.5 h-3.5" />
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="rounded-xl bg-blue-600 text-white px-3 py-2 flex items-center justify-between text-[11px] font-bold shadow-sm">
+                    <span className="flex items-center gap-1.5">
+                      <ShoppingBag className="w-3.5 h-3.5" /> Mi selección (2)
+                    </span>
+                    <span className="tabular-nums">$150</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-
-        {/* Display headline */}
-        <h1
-          className="text-[#000000] mx-auto mb-6"
-          style={{
-            fontSize: 'clamp(40px, 6vw, 60px)',
-            fontWeight: 600,
-            lineHeight: 1.1,
-            letterSpacing: '-1.2px',
-            maxWidth: 760,
-          }}
-        >
-          Tus pantallas,{' '}
-          <span
-            style={{
-              backgroundImage: 'linear-gradient(90deg, #161618 0%, #161618 60%, #174ef2 100%)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent',
-              backgroundClip: 'text',
-            }}
-          >
-            trabajando por ti
-          </span>
-        </h1>
-
-        {/* Supporting copy */}
-        <p
-          className="mx-auto mb-10"
-          style={{
-            color: '#6a6a6b',
-            fontSize: 18,
-            fontWeight: 450,
-            lineHeight: 1.67,
-            maxWidth: 560,
-          }}
-        >
-          ConvierTV convierte cualquier Smart TV en una pantalla de comunicación profesional:
-          menú digital, promociones, videos y catálogo QR interactivo.
-          Todo desde tu celular, en tiempo real, sin técnicos.
-        </p>
-
-        {/* CTA buttons */}
-        <div className="flex flex-col sm:flex-row gap-3 justify-center items-center">
-          {/* Primary — Electric Capture Blue */}
-          <button
-            type="button"
-            onClick={() => setIsTrialOpen(true)}
-            className="inline-flex items-center justify-center gap-2 text-white transition active:scale-95 cursor-pointer"
-            style={{
-              background: '#0d44e8',
-              borderRadius: 14,
-              paddingInline: 24,
-              paddingBlock: 14,
-              fontSize: 15,
-              fontWeight: 550,
-              border: '1px solid rgba(255,255,255,0.18)',
-              boxShadow: 'rgba(4,24,85,0.28) 0px 2px 6px -1px, rgba(66,174,247,0.48) 0px 6px 14px 0px inset',
-              minWidth: 220,
-            }}
-          >
-            <Sparkles className="w-4 h-4" />
-            Comenzar prueba gratis (14 días)
-          </button>
-
-          {/* Secondary — White Outline */}
-          <a
-            href={WA_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-2 transition hover:border-[#161618]/40 active:scale-95"
-            style={{
-              background: '#ffffff',
-              color: '#161618',
-              border: '1px solid #161618',
-              borderRadius: 14,
-              paddingInline: 20,
-              paddingBlock: 14,
-              fontSize: 15,
-              fontWeight: 450,
-              minWidth: 190,
-            }}
-          >
-            <Play className="w-4 h-4" strokeWidth={1.5} />
-            Ver demo por WhatsApp
-          </a>
-        </div>
-
-        {/* Guarantee line */}
-        <p
-          className="mt-6"
-          style={{ color: '#6a6a6b', fontSize: 13, fontWeight: 450 }}
-        >
-          Sin tarjeta de crédito · Cancela cuando quieras · Soporte incluido
-        </p>
       </section>
 
-      {/* ── TRUST LOGO STRIP ───────────────────────────────────────────────── */}
-      <div className="border-y border-black/[0.06]">
-        <div className="max-w-4xl mx-auto px-6 py-5 flex flex-wrap items-center justify-center gap-x-10 gap-y-3">
+      {/* ── GIROS COMPATIBLES (CHIPS COMPACTOS EN MÓVIL Y DESKTOP) ─────────── */}
+      <div className="border-y border-slate-200 dark:border-zinc-800 bg-white dark:bg-[#141418]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
           {USE_CASES.map((u) => (
             <span
               key={u.label}
-              style={{ color: '#6a6a6b', fontSize: 13, fontWeight: 550 }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 text-xs font-semibold text-slate-700 dark:text-zinc-300"
             >
-              {u.emoji} {u.label}
+              <span>{u.emoji}</span>
+              <span>{u.label}</span>
             </span>
           ))}
         </div>
       </div>
 
       {/* ── PROBLEMA → SOLUCIÓN ────────────────────────────────────────────── */}
-      <section className="max-w-5xl mx-auto px-6 py-20">
-        <div className="grid sm:grid-cols-2 gap-10 items-start">
+      <section className="max-w-5xl mx-auto px-4 sm:px-6 py-16 sm:py-20">
+        <div className="grid sm:grid-cols-2 gap-6 items-stretch">
           {/* Problema */}
-          <div
-            className="p-7"
-            style={{
-              background: '#ffffff',
-              borderRadius: 20,
-              boxShadow: 'rgba(22,22,24,0.02) 0px 7px 20px -8px, rgba(22,22,24,0.02) 0px 29px 33px -4px, rgba(22,22,24,0.05) 0px 22px 30px -8px, rgba(22,22,24,0.06) 0px 0px 0px 1px',
-            }}
-          >
-            <p
-              className="mb-3 uppercase tracking-widest"
-              style={{ color: '#ef4444', fontSize: 13, fontWeight: 550 }}
-            >
+          <div className="h-full flex flex-col p-6 sm:p-7 rounded-3xl bg-white dark:bg-[#161618] border border-slate-200 dark:border-zinc-800 shadow-sm">
+            <p className="mb-2.5 text-xs font-bold uppercase tracking-widest text-rose-600 dark:text-rose-400">
               El problema
             </p>
-            <h2
-              className="mb-5 text-[#000000]"
-              style={{ fontSize: 'clamp(22px,3vw,26px)', fontWeight: 600, lineHeight: 1.2, letterSpacing: '-0.4px' }}
-            >
+            <h2 className="mb-5 text-xl sm:text-2xl font-bold tracking-tight text-slate-950 dark:text-white leading-snug">
               ¿Sigues con una USB reproduciendo lo mismo en bucle?
             </h2>
-            <ul className="space-y-3">
+            <ul className="space-y-3 flex-1">
               {PROBLEMS.map((item) => (
-                <li key={item} className="flex gap-3" style={{ fontSize: 15, fontWeight: 450, color: '#6a6a6b', lineHeight: 1.5 }}>
-                  <span style={{ color: '#ef4444', fontWeight: 600, flexShrink: 0, marginTop: 2 }}>✕</span>
-                  {item}
+                <li
+                  key={item}
+                  className="flex items-start gap-2.5 text-sm sm:text-[15px] text-slate-600 dark:text-zinc-400 leading-relaxed"
+                >
+                  <X className="w-4 h-4 text-rose-500 shrink-0 mt-1" />
+                  <span>{item}</span>
                 </li>
               ))}
             </ul>
           </div>
 
           {/* Solución */}
-          <div
-            className="p-7"
-            style={{
-              background: '#ffffff',
-              borderRadius: 20,
-              boxShadow: 'rgba(22,22,24,0.02) 0px 7px 20px -8px, rgba(22,22,24,0.02) 0px 29px 33px -4px, rgba(22,22,24,0.05) 0px 22px 30px -8px, rgba(22,22,24,0.06) 0px 0px 0px 1px',
-            }}
-          >
-            <p
-              className="mb-3 uppercase tracking-widest"
-              style={{ color: '#059669', fontSize: 13, fontWeight: 550 }}
-            >
+          <div className="h-full flex flex-col p-6 sm:p-7 rounded-3xl bg-white dark:bg-[#161618] border border-blue-600/30 dark:border-blue-500/30 shadow-sm">
+            <p className="mb-2.5 text-xs font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
               La solución
             </p>
-            <h2
-              className="mb-5 text-[#000000]"
-              style={{ fontSize: 'clamp(22px,3vw,26px)', fontWeight: 600, lineHeight: 1.2, letterSpacing: '-0.4px' }}
-            >
+            <h2 className="mb-5 text-xl sm:text-2xl font-bold tracking-tight text-slate-950 dark:text-white leading-snug">
               Con ConvierTV lo cambias todo en segundos, desde donde estés.
             </h2>
-            <ul className="space-y-3">
+            <ul className="space-y-3 flex-1">
               {SOLUTIONS.map((item) => (
-                <li key={item} className="flex gap-3" style={{ fontSize: 15, fontWeight: 450, color: '#6a6a6b', lineHeight: 1.5 }}>
-                  <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: '#059669', marginTop: 2 }} />
-                  {item}
+                <li
+                  key={item}
+                  className="flex items-start gap-2.5 text-sm sm:text-[15px] text-slate-600 dark:text-zinc-300 leading-relaxed"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-1" />
+                  <span>{item}</span>
                 </li>
               ))}
             </ul>
@@ -389,57 +555,29 @@ export default function HomePage() {
       </section>
 
       {/* ── FEATURES ───────────────────────────────────────────────────────── */}
-      <section className="max-w-6xl mx-auto px-6 pb-20">
-        {/* Section heading */}
-        <p
-          className="text-center uppercase tracking-widest mb-2"
-          style={{ color: '#0d44e8', fontSize: 13, fontWeight: 550 }}
-        >
+      <section id="funciones" className="max-w-6xl mx-auto px-4 sm:px-6 pb-16 sm:pb-20 scroll-mt-20">
+        <p className="text-center text-xs font-bold uppercase tracking-widest text-blue-600 dark:text-blue-400 mb-2">
           Qué incluye
         </p>
-        <h2
-          className="text-center text-[#000000] mb-12"
-          style={{ fontSize: 'clamp(28px,4vw,40px)', fontWeight: 600, lineHeight: 1.2, letterSpacing: '-0.8px' }}
-        >
-          Todo lo que necesitas en un sistema
+        <h2 className="text-center text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white mb-10 sm:mb-12">
+          Todo lo que necesitas en un solo sistema
         </h2>
 
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
           {FEATURES.map((f) => {
             const Icon = f.icon;
             return (
               <div
                 key={f.title}
-                className="group transition-all hover:-translate-y-0.5"
-                style={{
-                  background: '#ffffff',
-                  borderRadius: 20,
-                  padding: 24,
-                  boxShadow: 'rgba(22,22,24,0.02) 0px 7px 20px -8px, rgba(22,22,24,0.02) 0px 29px 33px -4px, rgba(22,22,24,0.05) 0px 22px 30px -8px, rgba(22,22,24,0.06) 0px 0px 0px 1px',
-                }}
+                className="p-6 rounded-3xl bg-white dark:bg-[#161618] border border-slate-200 dark:border-zinc-800 shadow-sm hover:border-blue-500/40 hover:-translate-y-0.5 transition-all"
               >
-                {/* Icon container */}
-                <div
-                  className="flex items-center justify-center mb-4"
-                  style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 9999,
-                    background: 'rgba(13,68,232,0.06)',
-                    border: '1px solid rgba(13,68,232,0.12)',
-                  }}
-                >
-                  <Icon className="w-5 h-5" style={{ color: '#0d44e8' }} />
+                <div className="w-11 h-11 rounded-2xl bg-blue-600/10 border border-blue-600/20 text-blue-600 dark:text-blue-400 flex items-center justify-center mb-4">
+                  <Icon className="w-5 h-5" />
                 </div>
-                <h3
-                  className="mb-2 text-[#161618]"
-                  style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.4 }}
-                >
+                <h3 className="text-base font-bold text-slate-950 dark:text-white mb-2">
                   {f.title}
                 </h3>
-                <p
-                  style={{ fontSize: 14, fontWeight: 450, color: '#6a6a6b', lineHeight: 1.6 }}
-                >
+                <p className="text-sm text-slate-600 dark:text-zinc-400 leading-relaxed">
                   {f.desc}
                 </p>
               </div>
@@ -449,104 +587,75 @@ export default function HomePage() {
       </section>
 
       {/* ── TV COMPATIBILITY ───────────────────────────────────────────────── */}
-      <section className="bg-[#f9f9fb] border-y border-black/[0.06] py-20">
-        <div className="max-w-4xl mx-auto px-6">
-          <p
-            className="text-center uppercase tracking-widest mb-2"
-            style={{ color: '#0d44e8', fontSize: 13, fontWeight: 550 }}
-          >
+      <section
+        id="compatibilidad"
+        className="bg-white dark:bg-[#141418] border-y border-slate-200 dark:border-zinc-800 py-16 sm:py-20 scroll-mt-20"
+      >
+        <div className="max-w-5xl mx-auto px-4 sm:px-6">
+          <p className="text-center text-xs font-bold uppercase tracking-widest text-blue-600 dark:text-blue-400 mb-2">
             Compatibilidad
           </p>
-          <h2
-            className="text-center text-[#000000] mb-4"
-            style={{ fontSize: 'clamp(28px,4vw,40px)', fontWeight: 600, lineHeight: 1.2, letterSpacing: '-0.8px' }}
-          >
-            ¿Con qué TVs funciona?
+          <h2 className="text-center text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white mb-3">
+            ¿Con qué pantallas funciona?
           </h2>
-          <p
-            className="text-center mx-auto mb-12"
-            style={{ color: '#6a6a6b', fontSize: 16, fontWeight: 450, lineHeight: 1.6, maxWidth: 500 }}
-          >
-            ConvierTV corre directamente en el navegador web integrado de tu Smart TV.
-            La gran mayoría de las marcas populares son compatibles.
+          <p className="text-center mx-auto max-w-lg text-sm sm:text-base text-slate-600 dark:text-zinc-400 mb-10">
+            ConvierTV corre directamente en el navegador web integrado de tu Smart TV, sin instalar
+            software complicado ni comprar cajas costosas.
           </p>
 
-          <div className="grid sm:grid-cols-2 gap-5">
+          <div className="grid sm:grid-cols-2 gap-5 items-stretch">
             {/* Compatible */}
-            <div
-              style={{
-                background: '#ffffff',
-                borderRadius: 20,
-                padding: 28,
-                boxShadow: 'rgba(22,22,24,0.02) 0px 7px 20px -8px, rgba(22,22,24,0.02) 0px 29px 33px -4px, rgba(22,22,24,0.05) 0px 22px 30px -8px, rgba(22,22,24,0.06) 0px 0px 0px 1px',
-              }}
-            >
-              <p
-                className="mb-5 flex items-center gap-2 uppercase tracking-widest"
-                style={{ color: '#059669', fontSize: 13, fontWeight: 550 }}
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                Compatible
+            <div className="h-full flex flex-col p-6 sm:p-7 rounded-3xl bg-slate-50 dark:bg-[#161618] border border-slate-200 dark:border-zinc-800">
+              <p className="mb-5 flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
+                <CheckCircle2 className="w-4 h-4" /> Compatible
               </p>
-              <ul className="space-y-3">
+              <ul className="space-y-3.5 flex-1">
                 {COMPATIBLE_TVS.map((tv) => (
                   <li key={tv.name} className="flex items-start gap-3">
-                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: '#059669' }} />
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                     <div>
-                      <span style={{ fontSize: 14, fontWeight: 600, color: '#161618' }}>{tv.name}</span>
-                      {tv.note && (
-                        <span style={{ color: '#6a6a6b', fontSize: 13, display: 'block', marginTop: 2 }}>
-                          {tv.note}
-                        </span>
-                      )}
+                      <span className="text-sm font-bold text-slate-900 dark:text-white block">
+                        {tv.name}
+                      </span>
+                      <span className="text-xs text-slate-600 dark:text-zinc-400">
+                        {tv.note}
+                      </span>
                     </div>
                   </li>
                 ))}
               </ul>
             </div>
 
-            {/* No compatible */}
-            <div
-              style={{
-                background: '#ffffff',
-                borderRadius: 20,
-                padding: 28,
-                boxShadow: 'rgba(22,22,24,0.02) 0px 7px 20px -8px, rgba(22,22,24,0.02) 0px 29px 33px -4px, rgba(22,22,24,0.05) 0px 22px 30px -8px, rgba(22,22,24,0.06) 0px 0px 0px 1px',
-              }}
-            >
-              <p
-                className="mb-5 flex items-center gap-2 uppercase tracking-widest"
-                style={{ color: '#ef4444', fontSize: 13, fontWeight: 550 }}
-              >
-                <span style={{ fontWeight: 700 }}>✕</span> No compatible
-              </p>
-              <ul className="space-y-3">
-                {INCOMPATIBLE_TVS.map((tv) => (
-                  <li key={tv.name} className="flex items-start gap-3">
-                    <span style={{ color: '#ef4444', fontWeight: 700, flexShrink: 0, marginTop: 2 }}>✕</span>
-                    <div>
-                      <span style={{ fontSize: 14, fontWeight: 600, color: '#161618' }}>{tv.name}</span>
-                      {tv.note && (
-                        <span style={{ color: '#6a6a6b', fontSize: 13, display: 'block', marginTop: 2 }}>
+            {/* No compatible + alternativa económica */}
+            <div className="h-full flex flex-col justify-between p-6 sm:p-7 rounded-3xl bg-slate-50 dark:bg-[#161618] border border-slate-200 dark:border-zinc-800 gap-6">
+              <div>
+                <p className="mb-5 flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-rose-600 dark:text-rose-400">
+                  <X className="w-4 h-4" /> No compatible directo
+                </p>
+                <ul className="space-y-3">
+                  {INCOMPATIBLE_TVS.map((tv) => (
+                    <li key={tv.name} className="flex items-start gap-3">
+                      <X className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                      <div>
+                        <span className="text-sm font-bold text-slate-900 dark:text-white block">
+                          {tv.name}
+                        </span>
+                        <span className="text-xs text-slate-600 dark:text-zinc-400">
                           {tv.note}
                         </span>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-              <div
-                className="mt-6 p-4"
-                style={{
-                  background: '#f9f9fb',
-                  borderRadius: 14,
-                  border: '1px solid rgba(22,22,24,0.08)',
-                }}
-              >
-                <p style={{ fontSize: 13, color: '#6a6a6b', lineHeight: 1.6 }}>
-                  <span style={{ color: '#0d44e8', fontWeight: 600 }}>¿No tienes Smart TV compatible?</span>{' '}
-                  No hay problema. Un Amazon Fire Stick, Google Chromecast o mini-PC conectado
-                  por HDMI lo resuelve desde ~$600 MXN. Pregúntanos y te orientamos.
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800">
+                <p className="text-xs sm:text-[13px] text-slate-600 dark:text-zinc-300 leading-relaxed">
+                  <strong className="text-blue-600 dark:text-blue-400">
+                    ¿Tu pantalla no tiene navegador compatible?
+                  </strong>{' '}
+                  Con un Amazon Fire Stick, Chromecast con Google TV o mini-PC por HDMI (desde ~$600
+                  MXN) funciona perfecto. Escríbenos y te orientamos.
                 </p>
               </div>
             </div>
@@ -554,215 +663,193 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ── PRICING ────────────────────────────────────────────────────────── */}
-      <section className="max-w-4xl mx-auto px-6 py-20">
-        <p
-          className="text-center uppercase tracking-widest mb-2"
-          style={{ color: '#0d44e8', fontSize: 13, fontWeight: 550 }}
-        >
-          Planes
+      {/* ── PRICING (MENSUAL $249 · ANUAL $2,490 · PANTALLA EXTRA $89 HASTA 8) ── */}
+      <section id="planes" className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20 scroll-mt-20">
+        <p className="text-center text-xs font-bold uppercase tracking-widest text-blue-600 dark:text-blue-400 mb-2">
+          Planes simples y transparentes
         </p>
-        <h2
-          className="text-center text-[#000000] mb-3"
-          style={{ fontSize: 'clamp(28px,4vw,40px)', fontWeight: 600, lineHeight: 1.2, letterSpacing: '-0.8px' }}
-        >
-          Simple y transparente
+        <h2 className="text-center text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white mb-3">
+          Todas las herramientas incluidas en ambos planes
         </h2>
-        <p
-          className="text-center mx-auto mb-12"
-          style={{ color: '#6a6a6b', fontSize: 16, fontWeight: 450, lineHeight: 1.6, maxWidth: 380 }}
-        >
-          Empieza gratis, sin compromisos. Cuando veas el resultado, el plan anual se paga solo.
+        <p className="text-center mx-auto max-w-xl text-sm sm:text-base text-slate-600 dark:text-zinc-400 mb-10 sm:mb-12">
+          Sin funciones ocultas ni módulos exclusivos. Empieza con 14 días gratis y luego elige
+          pagar mensual o ahorrar 2 meses con el plan anual.
         </p>
 
-        <div className="grid sm:grid-cols-2 gap-5 max-w-2xl mx-auto">
-          {/* Prueba gratuita */}
-          <div
-            className="flex flex-col"
-            style={{
-              background: '#ffffff',
-              borderRadius: 20,
-              padding: 28,
-              boxShadow: 'rgba(22,22,24,0.02) 0px 7px 20px -8px, rgba(22,22,24,0.02) 0px 29px 33px -4px, rgba(22,22,24,0.05) 0px 22px 30px -8px, rgba(22,22,24,0.06) 0px 0px 0px 1px',
-            }}
-          >
-            <p
-              className="uppercase tracking-widest mb-1"
-              style={{ color: '#6a6a6b', fontSize: 13, fontWeight: 550 }}
-            >
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
+          {/* 1. Prueba gratuita */}
+          <div className="flex flex-col p-6 sm:p-7 rounded-3xl bg-white dark:bg-[#161618] border border-slate-200 dark:border-zinc-800 shadow-sm">
+            <p className="text-xs font-bold uppercase tracking-widest text-slate-500 dark:text-zinc-400 mb-2">
               Prueba gratuita
             </p>
-            <div className="flex items-end gap-1 mt-1 mb-1">
-              <span style={{ fontSize: 40, fontWeight: 600, color: '#000000', lineHeight: 1 }}>$0</span>
+            <div className="flex items-baseline gap-1.5 mb-1 tabular-nums">
+              <span className="text-4xl font-extrabold text-slate-950 dark:text-white">$0</span>
+              <span className="text-sm font-semibold text-slate-500 dark:text-zinc-400">MXN</span>
             </div>
-            <p style={{ fontSize: 13, color: '#6a6a6b', marginBottom: 24 }}>14 días · sin tarjeta</p>
+            <p className="text-xs text-slate-500 dark:text-zinc-400 mb-6">
+              14 días completos · sin tarjeta
+            </p>
+
             <ul className="space-y-2.5 flex-1">
-              {TRIAL_FEATURES.map((f) => (
-                <li key={f} className="flex gap-2.5" style={{ fontSize: 14, color: '#161618' }}>
-                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: '#6a6a6b' }} />
-                  {f}
+              {ALL_INCLUDED_FEATURES.slice(0, 6).map((f) => (
+                <li
+                  key={f}
+                  className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-zinc-300"
+                >
+                  <Check className="w-4 h-4 text-slate-400 dark:text-zinc-500 shrink-0 mt-0.5" />
+                  <span>{f}</span>
                 </li>
               ))}
             </ul>
+
             <button
               type="button"
               onClick={() => setIsTrialOpen(true)}
-              className="mt-7 w-full flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer"
-              style={{
-                paddingBlock: 12,
-                borderRadius: 14,
-                background: '#f4f4f5',
-                border: '1px solid #e4e4e7',
-                color: '#161618',
-                fontSize: 14,
-                fontWeight: 550,
-              }}
+              className="mt-7 w-full py-3 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-900 dark:text-white font-bold text-sm transition active:scale-95 cursor-pointer"
             >
               Comenzar prueba gratis
             </button>
           </div>
 
-          {/* Plan Anual */}
-          <div
-            className="flex flex-col relative overflow-hidden"
-            style={{
-              background: '#ffffff',
-              borderRadius: 20,
-              padding: 28,
-              border: '2px solid #0d44e8',
-              boxShadow: 'rgba(13,68,232,0.12) 0px 8px 32px -4px, rgba(22,22,24,0.06) 0px 0px 0px 1px',
-            }}
-          >
-            {/* Popular badge */}
-            <div
-              className="absolute top-4 right-4 text-white"
-              style={{
-                background: '#0d44e8',
-                borderRadius: 14,
-                paddingBlock: 4,
-                paddingInline: 10,
-                fontSize: 11,
-                fontWeight: 600,
-                letterSpacing: '0.5px',
-                textTransform: 'uppercase',
-              }}
-            >
-              Más popular
-            </div>
-
-            <p
-              className="uppercase tracking-widest mb-1"
-              style={{ color: '#0d44e8', fontSize: 13, fontWeight: 550 }}
-            >
-              Plan Anual
+          {/* 2. Plan Mensual — $249 MXN */}
+          <div className="flex flex-col p-6 sm:p-7 rounded-3xl bg-white dark:bg-[#161618] border border-slate-200 dark:border-zinc-800 shadow-sm">
+            <p className="text-xs font-bold uppercase tracking-widest text-blue-600 dark:text-blue-400 mb-2">
+              Plan Mensual
             </p>
-            <div className="flex items-end gap-1 mt-1 mb-1">
-              <span style={{ fontSize: 40, fontWeight: 600, color: '#000000', lineHeight: 1 }}>$1,500</span>
-              <span style={{ fontSize: 14, color: '#6a6a6b', marginBottom: 4 }}>MXN</span>
+            <div className="flex items-baseline gap-1.5 mb-1 tabular-nums">
+              <span className="text-4xl font-extrabold text-slate-950 dark:text-white">$249</span>
+              <span className="text-sm font-semibold text-slate-500 dark:text-zinc-400">
+                MXN / mes
+              </span>
             </div>
-            <p style={{ fontSize: 13, color: '#6a6a6b', marginBottom: 24 }}>al año · ~$125/mes</p>
+            <p className="text-xs text-slate-500 dark:text-zinc-400 mb-6">
+              Flexible mes a mes · incluye hasta 3 pantallas
+            </p>
+
             <ul className="space-y-2.5 flex-1">
-              {ANNUAL_FEATURES.map((f) => (
-                <li key={f} className="flex gap-2.5" style={{ fontSize: 14, color: '#161618' }}>
-                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: '#0d44e8' }} />
-                  {f}
+              {ALL_INCLUDED_FEATURES.map((f) => (
+                <li
+                  key={f}
+                  className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-zinc-200"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                  <span>{f}</span>
                 </li>
               ))}
             </ul>
+
             <a
-              href={WA_URL}
+              href={WA_MONTHLY_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-7 flex items-center justify-center gap-2 text-white transition active:scale-95"
-              style={{
-                paddingBlock: 12,
-                borderRadius: 14,
-                background: '#0d44e8',
-                border: '1px solid rgba(255,255,255,0.18)',
-                fontSize: 14,
-                fontWeight: 550,
-                boxShadow: 'rgba(4,24,85,0.28) 0px 2px 6px -1px, rgba(66,174,247,0.48) 0px 6px 14px 0px inset',
-              }}
+              className="mt-7 w-full py-3 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-200 text-white dark:text-slate-950 font-bold text-sm flex items-center justify-center gap-2 transition active:scale-95"
             >
               <MessageCircle className="w-4 h-4" />
-              Quiero el plan anual — WhatsApp
+              Activar Plan Mensual
+            </a>
+          </div>
+
+          {/* 3. Plan Anual — $2,490 MXN (2 meses gratis) */}
+          <div className="flex flex-col relative p-6 sm:p-7 rounded-3xl bg-white dark:bg-[#161618] border-2 border-blue-600 shadow-xl shadow-blue-600/10">
+            <div className="absolute -top-3.5 right-6 px-3 py-1 rounded-full bg-blue-600 text-white text-[11px] font-bold uppercase tracking-wider shadow-md">
+              Ahorra 2 meses · Popular
+            </div>
+
+            <p className="text-xs font-bold uppercase tracking-widest text-blue-600 dark:text-blue-400 mb-2">
+              Plan Anual
+            </p>
+            <div className="flex items-baseline gap-1.5 mb-1 tabular-nums">
+              <span className="text-4xl font-extrabold text-slate-950 dark:text-white">$2,490</span>
+              <span className="text-sm font-semibold text-slate-500 dark:text-zinc-400">
+                MXN / año
+              </span>
+            </div>
+            <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 mb-6">
+              Equivale a $207.50/mes · mismo acceso total + 3 pantallas
+            </p>
+
+            <ul className="space-y-2.5 flex-1">
+              {ALL_INCLUDED_FEATURES.map((f) => (
+                <li
+                  key={f}
+                  className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-zinc-200"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                  <span>{f}</span>
+                </li>
+              ))}
+            </ul>
+
+            <a
+              href={WA_ANNUAL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-7 w-full py-3 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-blue-600/25 transition active:scale-95"
+            >
+              <MessageCircle className="w-4 h-4" />
+              Contratar Plan Anual
             </a>
           </div>
         </div>
+
+        {/* Add-on transparente de pantallas adicionales */}
+        <div className="mt-6 p-5 sm:p-6 rounded-3xl bg-white dark:bg-[#161618] border border-slate-200 dark:border-zinc-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-blue-600/10 border border-blue-600/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <Monitor className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-slate-950 dark:text-white">
+                ¿Necesitas más de 3 pantallas?
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-400 mt-0.5">
+                Agrega cada pantalla extra por solo{' '}
+                <strong className="text-slate-900 dark:text-white">$89 MXN</strong> adicionales,
+                hasta un límite máximo de{' '}
+                <strong className="text-slate-900 dark:text-white">8 pantallas totales</strong> en
+                tu cuenta.
+              </p>
+            </div>
+          </div>
+
+          <a
+            href={WA_EXTRA_SCREEN_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600/10 hover:bg-blue-600/20 text-blue-700 dark:text-blue-400 font-bold text-xs sm:text-sm whitespace-nowrap transition shrink-0"
+          >
+            <Plus className="w-4 h-4" /> Solicitar pantalla extra
+          </a>
+        </div>
       </section>
 
-      {/* ── STUDIO BLACK BAND ──────────────────────────────────────────────── */}
-      <section
-        style={{
-          background: '#0f0f12',
-          backgroundImage: 'linear-gradient(90deg, #0f0f12 0%, #0f0f12 60%, #174ef2 100%)',
-        }}
-      >
-        <div className="max-w-3xl mx-auto px-6 py-24 text-center">
-          <h2
-            className="text-white mx-auto mb-4"
-            style={{
-              fontSize: 'clamp(28px,4vw,40px)',
-              fontWeight: 600,
-              lineHeight: 1.2,
-              letterSpacing: '-0.8px',
-              maxWidth: 640,
-            }}
-          >
+      {/* ── STUDIO BLACK CTA BAND ──────────────────────────────────────────── */}
+      <section className="bg-gradient-to-r from-[#0f0f12] via-[#121629] to-[#174ef2] text-white">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 py-20 text-center">
+          <h2 className="text-3xl sm:text-4xl font-bold tracking-tight leading-tight mb-4">
             ¿Listo para que tus pantallas trabajen por ti?
           </h2>
-          <p
-            className="mx-auto mb-10"
-            style={{
-              color: 'rgba(255,255,255,0.55)',
-              fontSize: 16,
-              fontWeight: 450,
-              lineHeight: 1.6,
-              maxWidth: 460,
-            }}
-          >
-            Empieza hoy sin costo. En menos de 2 minutos tu negocio estará creado
-            y listo para mostrar tu menú o tus promos en tiempo real.
+          <p className="mx-auto max-w-md text-sm sm:text-base text-slate-300 leading-relaxed mb-9">
+            Empieza hoy sin costo. En menos de 2 minutos tu cuenta estará lista para proyectar tu
+            catálogo, promos o avisos en tiempo real.
           </p>
 
-          <div className="flex flex-col sm:flex-row gap-3 justify-center items-center">
+          <div className="flex flex-col sm:flex-row gap-3 justify-center items-center max-w-md sm:max-w-none mx-auto">
             <button
               type="button"
               onClick={() => setIsTrialOpen(true)}
-              className="inline-flex items-center justify-center gap-2 text-white transition active:scale-95 cursor-pointer"
-              style={{
-                background: '#0d44e8',
-                borderRadius: 14,
-                paddingInline: 28,
-                paddingBlock: 14,
-                fontSize: 15,
-                fontWeight: 550,
-                border: '1px solid rgba(255,255,255,0.18)',
-                boxShadow: 'rgba(4,24,85,0.28) 0px 2px 6px -1px, rgba(66,174,247,0.48) 0px 6px 14px 0px inset',
-                minWidth: 240,
-              }}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-100 text-slate-950 font-bold text-sm sm:text-[15px] px-7 py-3.5 rounded-2xl shadow-lg transition active:scale-95 cursor-pointer"
             >
-              <Sparkles className="w-4 h-4" />
+              <Sparkles className="w-4 h-4 text-blue-600" />
               Crear mi cuenta gratis ahora
               <ArrowRight className="w-4 h-4" />
             </button>
 
             <a
-              href={WA_URL}
+              href={WA_SUPPORT_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 transition active:scale-95"
-              style={{
-                background: 'transparent',
-                color: 'rgba(255,255,255,0.75)',
-                border: '1px solid rgba(255,255,255,0.2)',
-                borderRadius: 14,
-                paddingInline: 20,
-                paddingBlock: 14,
-                fontSize: 15,
-                fontWeight: 450,
-                minWidth: 190,
-              }}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-white/10 hover:bg-white/15 text-white border border-white/20 font-semibold text-sm sm:text-[15px] px-6 py-3.5 rounded-2xl transition active:scale-95"
             >
               <MessageCircle className="w-4 h-4 text-emerald-400" />
               Atención por WhatsApp
@@ -771,19 +858,14 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ── MODAL DE AUTO-REGISTRO ──────────────────────────────────────────── */}
-      <RegisterTrialModal
-        isOpen={isTrialOpen}
-        onClose={() => setIsTrialOpen(false)}
-      />
+      {/* ── MODALES DE REGISTRO Y ACCESO ────────────────────────────────────── */}
+      <RegisterTrialModal open={isTrialOpen} onClose={() => setIsTrialOpen(false)} />
+      <AccountLookupModal open={isLoginOpen} onClose={() => setIsLoginOpen(false)} />
 
       {/* ── FOOTER ─────────────────────────────────────────────────────────── */}
-      <footer
-        className="border-t border-black/[0.06] py-8 px-6 text-center"
-        style={{ color: '#6a6a6b', fontSize: 13, fontWeight: 450 }}
-      >
+      <footer className="border-t border-slate-200 dark:border-zinc-800 bg-white dark:bg-[#141418] py-8 px-4 sm:px-6 text-center text-xs text-slate-500 dark:text-zinc-400">
         <p>
-          © {new Date().getFullYear()} ConvierTV · Digital Signage &amp; Menú Interactivo ·
+          © {new Date().getFullYear()} ConvierTV · Cartelería Digital Inteligente y Catálogo QR ·
           Todos los derechos reservados
         </p>
       </footer>
