@@ -9,9 +9,6 @@ function isHttps(req: NextRequest): boolean {
   return req.headers.get('x-forwarded-proto') === 'https' || req.nextUrl.protocol === 'https:';
 }
 
-// POST /api/auth/admin
-// body: { slug: string; pin: string }
-// Responde con cookie de sesión httpOnly si el PIN es correcto
 export async function POST(req: NextRequest) {
   try {
     const { slug, pin } = await req.json();
@@ -19,9 +16,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Datos inválidos' }, { status: 400 });
     }
 
-    // Anti fuerza bruta: 5 intentos / 15 min por IP+negocio y 20 / 15 min por negocio
     const ip = clientIp(req);
-    if (!rateLimit(`login:${ip}:${slug}`, 5, 15 * 60 * 1000) || !rateLimit(`login:${slug}`, 20, 15 * 60 * 1000)) {
+    const [allowedIp, allowedSlug] = await Promise.all([
+      rateLimit(`login:${ip}:${slug}`, 5, 15 * 60 * 1000),
+      rateLimit(`login:${slug}`, 20, 15 * 60 * 1000),
+    ]);
+    if (!allowedIp || !allowedSlug) {
       return NextResponse.json(TOO_MANY, { status: 429 });
     }
 
@@ -41,12 +41,11 @@ export async function POST(req: NextRequest) {
     });
     return res;
   } catch (err: unknown) {
-    console.error('[API]', err);
+    console.error('[API /auth/admin]', err);
     return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
 }
 
-// HEAD /api/auth/admin?slug=xxx → 200 si sesión activa y firma válida, 401 si no
 export async function HEAD(req: NextRequest) {
   const slug = req.nextUrl.searchParams.get('slug');
   if (!slug || !isValidSlug(slug)) return new Response(null, { status: 400 });
@@ -57,7 +56,6 @@ export async function HEAD(req: NextRequest) {
   return new Response(null, { status: 401 });
 }
 
-// DELETE /api/auth/admin?slug=xxx  → logout
 export async function DELETE(req: NextRequest) {
   const slug = req.nextUrl.searchParams.get('slug');
   if (!slug || !isValidSlug(slug)) return NextResponse.json({ error: 'slug inválido' }, { status: 400 });

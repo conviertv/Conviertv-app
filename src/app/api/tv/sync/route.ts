@@ -1,36 +1,82 @@
-import { NextRequest, NextResponse } from 'next/server';
-import {
-  getTenantBySlug,
-  getScreensByTenant,
-  getProductsByTenant,
-  getCategoriesByTenant,
-  getBannersByTenant,
-} from '@/lib/db/queries';
-import { queryDb } from '@/lib/db/client';
-import { Screen } from '@/lib/types';
-
 export const dynamic = 'force-dynamic';
+
+import { after, NextRequest, NextResponse } from 'next/server';
+import {
+  getBannersByTenant,
+  getCategoriesByTenant,
+  getProductsByTenant,
+  getScreensByTenant,
+  getTenantBySlug,
+  toPublicScreen,
+  toPublicTenant,
+  touchScreenPingThrottled,
+} from '@/lib/db/queries';
+import { checkTenantLicense } from '@/lib/license';
 
 export async function GET(req: NextRequest) {
   try {
-    const { searchParams } = new URL(req.url);
-    const slug = searchParams.get('slug');
-    const screenId = searchParams.get('screenId');
+    const { searchParams } = req.nextUrl;
+    const slug = searchParams.get('slug')?.trim().toLowerCase();
+    const screenId = searchParams.get('screenId')?.trim() || null;
 
     if (!slug) {
       return NextResponse.json({ error: 'El parámetro slug es requerido' }, { status: 400 });
     }
 
-    // 1. Obtener tenant por slug
     const tenant = await getTenantBySlug(slug);
     if (!tenant) {
+      return NextResponse.json({ error: `No se encontró la cuenta "${slug}"` }, { status: 404 });
+    }
+
+    // Ping de telemetría con throttle (cada 3 min) garantizado vía Next.js 16 `after()`
+    if (screenId && screenId !== 'preview') {
+      after(async () => {
+        try {
+          await touchScreenPingThrottled(screenId, tenant.id);
+        } catch {
+          // Telemetría no bloqueante
+        }
+      });
+    }
+
+    const lic = checkTenantLicense(tenant);
+    const publicTenant = toPublicTenant(tenant);
+    const versionTag = `"v-${publicTenant.contentVersion}-${lic.status}"`;
+
+    // Ahorro masivo de egress (99%): responder 304 Not Modified si la TV ya tiene esta versión
+    const ifNoneMatch = req.headers.get('if-none-match');
+    if (ifNoneMatch && ifNoneMatch === versionTag) {
+      return new NextResponse(null, {
+        status: 304,
+        headers: {
+          ETag: versionTag,
+          'Cache-Control': 'private, no-cache',
+        },
+      });
+    }
+
+    // Si la licencia está vencida o pausada, devolver payload mínimo bloqueado (no servir catálogo)
+    if (lic.isExpired || lic.isPaused) {
       return NextResponse.json(
-        { error: `No se encontró el negocio con slug "${slug}"` },
-        { status: 404 }
+        {
+          locked: true,
+          lockReason: lic.isPaused ? 'paused' : 'expired',
+          tenant: publicTenant,
+          screens: [],
+          products: [],
+          categories: [],
+          banners: [],
+          contentVersion: publicTenant.contentVersion,
+        },
+        {
+          headers: {
+            ETag: versionTag,
+            'Cache-Control': 'private, no-cache',
+          },
+        },
       );
     }
 
-    // 2. Consultas concurrentes a la base de datos
     const [screens, products, categories, banners] = await Promise.all([
       getScreensByTenant(tenant.id),
       getProductsByTenant(tenant.id),
@@ -38,53 +84,32 @@ export async function GET(req: NextRequest) {
       getBannersByTenant(tenant.id),
     ]);
 
-    // 3. Ping de telemetría si screenId está especificado y no es vista previa
-    if (screenId && screenId !== 'preview') {
-      queryDb('UPDATE screens SET last_ping_at = NOW() WHERE id = $1 AND tenant_id = $2', [
-        screenId,
-        tenant.id,
-      ]).catch(() => {
-        // Telemetría no bloqueante
-      });
-    }
-
-    // 4. Estructurar grupos de fusión (Videowall)
-    const fusionGroups: Record<string, Screen[]> = {};
-    for (const sc of screens) {
-      if (sc.fusionGroupId) {
-        if (!fusionGroups[sc.fusionGroupId]) {
-          fusionGroups[sc.fusionGroupId] = [];
-        }
-        fusionGroups[sc.fusionGroupId].push(sc);
-      }
-    }
-
-    // 5. Sanitizar tenant eliminando cualquier posible adminPin
-    const { adminPin: _, ...sanitizedTenant } = tenant as any;
+    // Sanitizar screens (NUNCA exponer pairingCode públicamente) y filtrar solo banners activos
+    const publicScreens = screens.map(toPublicScreen);
+    const activeBanners = banners.filter((b) => b.isActive);
 
     return NextResponse.json(
       {
-        tenant: sanitizedTenant,
-        screens,
+        locked: false,
+        tenant: publicTenant,
+        screens: publicScreens,
         products,
         categories,
-        banners,
-        fusionGroups,
-        serverTime: new Date().toISOString(),
+        banners: activeBanners,
+        contentVersion: publicTenant.contentVersion,
       },
       {
         headers: {
-          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-          Pragma: 'no-cache',
-          Expires: '0',
+          ETag: versionTag,
+          'Cache-Control': 'private, no-cache',
         },
-      }
+      },
     );
   } catch (error) {
     console.error('Error en /api/tv/sync:', error);
     return NextResponse.json(
       { error: 'Error interno al sincronizar pantalla TV' },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

@@ -1,8 +1,9 @@
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { requireTenantAccess } from '@/lib/api-auth';
 import { getMobilePromo, upsertMobilePromo } from '@/lib/db/queries';
+import { formatZodError, updateMobilePromoSchema } from '@/lib/validation';
 
 export async function GET(
   _req: NextRequest,
@@ -14,7 +15,7 @@ export async function GET(
     if (!promo) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     return NextResponse.json(promo);
   } catch (err: unknown) {
-    console.error('[API]', err);
+    console.error('[API GET /mobile-promo]', err);
     return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
 }
@@ -25,13 +26,21 @@ export async function PATCH(
 ) {
   try {
     const { tenantId } = await params;
-    const denied = await requireTenantAccess(req, tenantId);
+    const denied = await requireTenantAccess(req, tenantId, {
+      requireActiveLicense: true,
+    });
     if (denied) return denied;
-    const body = await req.json();
-    const promo = await upsertMobilePromo(tenantId, body);
+
+    const raw = await req.json();
+    const parsed = updateMobilePromoSchema.safeParse(raw);
+    if (!parsed.success) {
+      return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 });
+    }
+
+    const promo = await upsertMobilePromo(tenantId, parsed.data);
     return NextResponse.json(promo);
   } catch (err: unknown) {
-    console.error('[API]', err);
+    console.error('[API PATCH /mobile-promo]', err);
     return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
 }

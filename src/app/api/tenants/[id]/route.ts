@@ -1,13 +1,25 @@
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 
-import { NextRequest, NextResponse } from 'next/server';
-import { getTenantById, updateTenant, deleteTenant } from '@/lib/db/queries';
+import { after, NextRequest, NextResponse } from 'next/server';
+import {
+  deleteTenant,
+  getTenantById,
+  toPublicTenant,
+  updateTenant,
+} from '@/lib/db/queries';
 import { checkTenantLicense } from '@/lib/license';
-import { isSuperadmin, hasAdminSession, requireSuperadmin, unauthorized } from '@/lib/api-auth';
-
-// Campos que el dueño (admin) puede modificar de su propio negocio.
-// Licencia, cupos y estado SOLO los modifica el superadmin.
-const ADMIN_EDITABLE = ['logoUrl', 'businessName', 'phone', 'ownerEmail', 'currency', 'adminPin'] as const;
+import {
+  hasAdminSession,
+  isSuperadmin,
+  requireSuperadmin,
+  unauthorized,
+} from '@/lib/api-auth';
+import { deleteTenantAssetsFromR2 } from '@/lib/r2';
+import {
+  formatZodError,
+  updateTenantAdminSchema,
+  updateTenantSuperadminSchema,
+} from '@/lib/validation';
 
 export async function GET(
   req: NextRequest,
@@ -15,17 +27,21 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const base = await getTenantById(id);
-    if (!base) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-    const privileged = isSuperadmin(req) || hasAdminSession(req, base.slug);
-    const tenant = privileged ? (await getTenantById(id, true)) ?? base : base;
+    const tenant = await getTenantById(id);
+    if (!tenant) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+
+    const privileged = isSuperadmin(req) || hasAdminSession(req, tenant.slug);
+    if (!privileged) {
+      return NextResponse.json(toPublicTenant(tenant));
+    }
+
     const lic = checkTenantLicense(tenant);
     return NextResponse.json({
       ...tenant,
       isLicenseExpired: lic.isExpired,
     });
   } catch (err: unknown) {
-    console.error('[API]', err);
+    console.error('[API GET /tenants/[id]]', err);
     return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
 }
@@ -36,33 +52,46 @@ export async function PATCH(
 ) {
   try {
     const { id } = await params;
-    const body = await req.json();
-    let fields: Record<string, unknown>;
+    const raw = await req.json();
+    const superadmin = isSuperadmin(req);
 
-    if (isSuperadmin(req)) {
-      fields = body;
-    } else {
+    if (!superadmin) {
       const existing = await getTenantById(id);
       if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
       if (!hasAdminSession(req, existing.slug)) return unauthorized();
-      fields = {};
-      for (const key of ADMIN_EDITABLE) {
-        if (body[key] !== undefined) fields[key] = body[key];
+
+      const lic = checkTenantLicense(existing);
+      if (lic.isExpired || lic.isPaused) {
+        return NextResponse.json(
+          { error: 'Tu licencia no está activa. Contacta soporte para guardar cambios.' },
+          { status: 403 },
+        );
       }
-      if (fields.adminPin !== undefined && !/^\d{6}$/.test(String(fields.adminPin))) {
-        return NextResponse.json({ error: 'El PIN debe tener exactamente 6 dígitos.' }, { status: 400 });
+
+      const parsed = updateTenantAdminSchema.safeParse(raw);
+      if (!parsed.success) {
+        return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 });
       }
+      const updated = await updateTenant(id, parsed.data);
+      if (!updated) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+      return NextResponse.json({
+        ...updated,
+        isLicenseExpired: checkTenantLicense(updated).isExpired,
+      });
     }
 
-    const tenant = await updateTenant(id, fields);
-    if (!tenant) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-    const lic = checkTenantLicense(tenant);
+    const parsed = updateTenantSuperadminSchema.safeParse(raw);
+    if (!parsed.success) {
+      return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 });
+    }
+    const updated = await updateTenant(id, parsed.data);
+    if (!updated) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     return NextResponse.json({
-      ...tenant,
-      isLicenseExpired: lic.isExpired,
+      ...updated,
+      isLicenseExpired: checkTenantLicense(updated).isExpired,
     });
   } catch (err: unknown) {
-    console.error('[API]', err);
+    console.error('[API PATCH /tenants/[id]]', err);
     return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
 }
@@ -76,11 +105,16 @@ export async function DELETE(
     if (denied) return denied;
     const { id } = await params;
     const tenant = await getTenantById(id);
-    if (!tenant) return NextResponse.json({ error: 'Negocio no encontrado' }, { status: 404 });
+    if (!tenant) return NextResponse.json({ error: 'Cuenta no encontrada' }, { status: 404 });
+
     await deleteTenant(id);
-    return NextResponse.json({ success: true, message: 'Negocio eliminado correctamente' }, { status: 200 });
+    after(async () => {
+      await deleteTenantAssetsFromR2(id);
+    });
+
+    return NextResponse.json({ success: true, message: 'Cuenta eliminada correctamente' });
   } catch (err: unknown) {
-    console.error('Error al eliminar tenant:', err);
+    console.error('[API DELETE /tenants/[id]]', err);
     return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
 }

@@ -1,12 +1,9 @@
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { requireTenantAccess } from '@/lib/api-auth';
 import { getDailyQrScans } from '@/lib/db/queries';
 
-// GET /api/qr-scan/[tenantId]/history?days=30
-// Devuelve un array de { date: 'YYYY-MM-DD', count: number }
-// con los últimos N días que tuvieron al menos un escaneo.
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ tenantId: string }> },
@@ -22,7 +19,7 @@ export async function GET(
     const rows = await getDailyQrScans(tenantId, days);
     return NextResponse.json(rows);
   } catch (err: unknown) {
-    console.error('[API]', err);
+    console.error('[API GET /qr-scan/history]', err);
     return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
 }

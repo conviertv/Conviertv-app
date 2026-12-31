@@ -1,44 +1,37 @@
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { requireTenantAccess } from '@/lib/api-auth';
-import { fuseScreens, dissolveFusion, getScreensByTenant } from '@/lib/db/queries';
+import { dissolveFusion, fuseScreens, getScreensByTenant } from '@/lib/db/queries';
+import { formatZodError, fusionActionSchema } from '@/lib/validation';
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { action, tenantId, screenIds, fusionGroupId, layout } = body;
-
-    if (!tenantId) {
-      return NextResponse.json({ error: 'tenantId es obligatorio' }, { status: 400 });
+    const raw = await req.json();
+    const parsed = fusionActionSchema.safeParse(raw);
+    if (!parsed.success) {
+      return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 });
     }
 
-    const denied = await requireTenantAccess(req, tenantId);
-
+    const data = parsed.data;
+    const denied = await requireTenantAccess(req, data.tenantId, {
+      requireActiveLicense: true,
+    });
     if (denied) return denied;
 
-    if (action === 'fuse') {
-      if (!Array.isArray(screenIds) || screenIds.length < 2 || screenIds.length > 4) {
-        return NextResponse.json({ error: 'Se requieren entre 2 y 4 pantallas para fusionar' }, { status: 400 });
-      }
-      const owned = new Set((await getScreensByTenant(tenantId)).map((s) => s.id));
-      if (!screenIds.every((sid: string) => owned.has(sid))) {
+    if (data.action === 'fuse') {
+      const owned = new Set((await getScreensByTenant(data.tenantId)).map((s) => s.id));
+      if (!data.screenIds.every((sid) => owned.has(sid))) {
         return NextResponse.json({ error: 'Pantallas inválidas' }, { status: 403 });
-      }const updatedScreens = await fuseScreens(tenantId, screenIds, layout || 'complementary');
-      return NextResponse.json({ success: true, screens: updatedScreens });
-    }
-
-    if (action === 'dissolve') {
-      if (!fusionGroupId) {
-        return NextResponse.json({ error: 'fusionGroupId es obligatorio para disolver' }, { status: 400 });
       }
-      const updatedScreens = await dissolveFusion(tenantId, fusionGroupId);
+      const updatedScreens = await fuseScreens(data.tenantId, data.screenIds, data.layout);
       return NextResponse.json({ success: true, screens: updatedScreens });
     }
 
-    return NextResponse.json({ error: 'Acción inválida. Usa "fuse" o "dissolve"' }, { status: 400 });
+    const updatedScreens = await dissolveFusion(data.tenantId, data.fusionGroupId);
+    return NextResponse.json({ success: true, screens: updatedScreens });
   } catch (err: unknown) {
-    console.error('[API]', err);
+    console.error('[API /screens/fusion]', err);
     return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
 }

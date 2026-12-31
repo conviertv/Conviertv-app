@@ -8,12 +8,10 @@ function isHttps(req: NextRequest): boolean {
   return req.headers.get('x-forwarded-proto') === 'https' || req.nextUrl.protocol === 'https:';
 }
 
-// POST /api/auth/superadmin
-// body: { password: string }
 export async function POST(req: NextRequest) {
   try {
     const superadminPassword = process.env.SUPERADMIN_PASSWORD ?? '';
-    if (!rateLimit(`sa-login:${clientIp(req)}`, 5, 15 * 60 * 1000)) {
+    if (!(await rateLimit(`sa-login:${clientIp(req)}`, 5, 15 * 60 * 1000))) {
       return NextResponse.json(TOO_MANY, { status: 429 });
     }
     const { password } = await req.json();
@@ -29,7 +27,6 @@ export async function POST(req: NextRequest) {
 
     const token = createSessionToken({ role: 'superadmin' });
     const res = NextResponse.json({ ok: true });
-    // Cookie de sesión superadmin — 24 horas
     res.cookies.set('ptv_superadmin', token, {
       httpOnly: true,
       sameSite: 'lax',
@@ -39,12 +36,11 @@ export async function POST(req: NextRequest) {
     });
     return res;
   } catch (err: unknown) {
-    console.error('[API]', err);
+    console.error('[API /auth/superadmin]', err);
     return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
 }
 
-// DELETE /api/auth/superadmin → logout
 export async function DELETE(req: NextRequest) {
   const res = NextResponse.json({ ok: true });
   res.cookies.set('ptv_superadmin', '', {

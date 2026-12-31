@@ -9,7 +9,6 @@ function getSessionSecret(): string {
   if (process.env.NODE_ENV === 'production') {
     throw new Error('SESSION_SECRET no está configurada (mínimo 16 caracteres).');
   }
-  // Solo desarrollo: secreto aleatorio por proceso
   if (!devFallbackSecret) devFallbackSecret = crypto.randomBytes(32).toString('hex');
   return devFallbackSecret;
 }
@@ -26,6 +25,41 @@ export function safeEqual(a: string, b: string): boolean {
   const ha = crypto.createHash('sha256').update(a).digest();
   const hb = crypto.createHash('sha256').update(b).digest();
   return crypto.timingSafeEqual(ha, hb);
+}
+
+/** Genera un hash seguro scrypt para el PIN de 6 dígitos con sal aleatoria. */
+export function hashPin(pin: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(pin, salt, 32).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+export function isHashedPin(stored: string): boolean {
+  return stored.startsWith('scrypt$');
+}
+
+/**
+ * Verifica un PIN contra un valor almacenado (soporta hash scrypt y PIN legacy en texto plano
+ * para migración transparente al iniciar sesión).
+ */
+export function verifyPinHash(pin: string, stored: string): { valid: boolean; needsUpgrade: boolean } {
+  if (!stored) return { valid: false, needsUpgrade: false };
+  if (stored.startsWith('scrypt$')) {
+    const parts = stored.split('$');
+    if (parts.length !== 3) return { valid: false, needsUpgrade: false };
+    const [, salt, hashHex] = parts;
+    if (!salt || !hashHex) return { valid: false, needsUpgrade: false };
+    try {
+      const derived = crypto.scryptSync(pin, salt, 32);
+      const storedBuf = Buffer.from(hashHex, 'hex');
+      if (derived.length !== storedBuf.length) return { valid: false, needsUpgrade: false };
+      return { valid: crypto.timingSafeEqual(derived, storedBuf), needsUpgrade: false };
+    } catch {
+      return { valid: false, needsUpgrade: false };
+    }
+  }
+  // Legacy plaintext fallback (tiempo constante) — se actualiza a scrypt al autenticar
+  return { valid: safeEqual(pin, stored), needsUpgrade: true };
 }
 
 export interface SessionPayload {
@@ -53,7 +87,6 @@ export function createSessionToken(payload: { role: 'admin' | 'superadmin'; slug
 
 /**
  * Valida un token de sesión firmado con HMAC-SHA256.
- * Comprueba integridad, expiración (por defecto 7 días) y correspondencia de rol/slug.
  */
 export function verifySessionToken(
   token: string | undefined | null,
@@ -79,7 +112,6 @@ export function verifySessionToken(
     return false;
   }
 
-  // Comparación de tiempo constante contra timing attacks
   const sigBuffer = Buffer.from(signature);
   const expectedBuffer = Buffer.from(expectedSignature);
   if (sigBuffer.length !== expectedBuffer.length) return false;
@@ -92,7 +124,6 @@ export function verifySessionToken(
     if (payload.role !== expectedRole) return false;
     if (expectedSlug && payload.slug !== expectedSlug) return false;
 
-    // Verificar expiración
     const elapsedSeconds = (Date.now() - payload.ts) / 1000;
     if (elapsedSeconds < 0 || elapsedSeconds > maxAgeSeconds) return false;
 

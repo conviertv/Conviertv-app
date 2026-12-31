@@ -1,7 +1,7 @@
 // src/lib/license.ts
 // Lógica centralizada para cálculo y validación del estado de licencias en ConvierTV
 
-import { Tenant, LicenseStatus } from './types';
+import type { LicenseStatus } from './types';
 
 export interface LicenseStatusInfo {
   isExpired: boolean;
@@ -13,10 +13,6 @@ export interface LicenseStatusInfo {
   humanStatus: string;
 }
 
-/**
- * Evalúa si la licencia de un tenant está vencida o pausada según su estado actual,
- * fecha de prueba (trialEndsAt) y fecha de expiración (licenseExpiresAt).
- */
 export function checkTenantLicense(tenant: {
   licenseStatus: LicenseStatus | string;
   trialEndsAt: string;
@@ -24,7 +20,6 @@ export function checkTenantLicense(tenant: {
 }): LicenseStatusInfo {
   const now = new Date();
 
-  // 0. Estado 'paused' — congelado voluntariamente por el superadmin
   if (tenant.licenseStatus === 'paused') {
     const exp = tenant.licenseExpiresAt || tenant.trialEndsAt;
     return {
@@ -38,7 +33,6 @@ export function checkTenantLicense(tenant: {
     };
   }
 
-  // 1. Estado explícito 'expired'
   if (tenant.licenseStatus === 'expired') {
     const exp = tenant.licenseExpiresAt || tenant.trialEndsAt;
     const diffDays = Math.ceil((new Date(exp).getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
@@ -53,7 +47,6 @@ export function checkTenantLicense(tenant: {
     };
   }
 
-  // 2. Periodo de prueba ('trial')
   if (tenant.licenseStatus === 'trial') {
     const trialEnd = new Date(tenant.trialEndsAt);
     const diffDays = Math.ceil((trialEnd.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
@@ -70,17 +63,17 @@ export function checkTenantLicense(tenant: {
       };
     }
 
+    const dayWord = diffDays === 1 ? 'día restante' : 'días restantes';
     return {
       isExpired: false,
       isPaused: false,
       status: 'trial',
       expiresAt: tenant.trialEndsAt,
       daysRemaining: Math.max(0, diffDays),
-      humanStatus: `Prueba (${diffDays} días restantes)`,
+      humanStatus: `Prueba (${diffDays} ${dayWord})`,
     };
   }
 
-  // 3. Licencia anual activa ('active')
   if (tenant.licenseExpiresAt) {
     const expDate = new Date(tenant.licenseExpiresAt);
     const diffDays = Math.ceil((expDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
@@ -97,17 +90,17 @@ export function checkTenantLicense(tenant: {
       };
     }
 
+    const dayWord = diffDays === 1 ? 'día restante' : 'días restantes';
     return {
       isExpired: false,
       isPaused: false,
       status: 'active',
       expiresAt: tenant.licenseExpiresAt,
       daysRemaining: Math.max(0, diffDays),
-      humanStatus: `Activa (${diffDays} días restantes)`,
+      humanStatus: `Activa (${diffDays} ${dayWord})`,
     };
   }
 
-  // Activa sin fecha explícita
   return {
     isExpired: false,
     isPaused: false,
@@ -118,25 +111,21 @@ export function checkTenantLicense(tenant: {
   };
 }
 
-/**
- * Retorna el mensaje predeterminado de WhatsApp para renovación
- */
 export function getRenewalWhatsAppUrl(businessName: string, licenseKey: string): string {
   const number = '5212281146267';
   const msg = encodeURIComponent(
-    `Hola ConvierTV, deseo renovar la licencia anual de mi negocio "${businessName}" (Licencia: ${licenseKey}).`
+    `Hola ConvierTV, deseo renovar la suscripción de "${businessName}" (Licencia: ${licenseKey}).`,
   );
   return `https://wa.me/${number}?text=${msg}`;
 }
 
-/**
- * Retorna el mensaje predeterminado de WhatsApp para solicitar paquetes de banners
- */
-export function getBannerPackageWhatsAppUrl(businessName: string, packageLabel: string = 'Paquete de Banners'): string {
+export function getBannerPackageWhatsAppUrl(
+  businessName: string,
+  packageLabel = 'Ampliación de capacidad',
+): string {
   const number = '5212281146267';
   const msg = encodeURIComponent(
-    `Hola ConvierTV, deseo adquirir el cupo adicional de banners para mi negocio "${businessName}" (${packageLabel}).`
+    `Hola ConvierTV, deseo ampliar la capacidad de mi cuenta "${businessName}" (${packageLabel}).`,
   );
   return `https://wa.me/${number}?text=${msg}`;
 }
-

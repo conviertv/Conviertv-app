@@ -1,36 +1,49 @@
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 
-import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { isSuperadmin, hasAdminSession, requireSuperadmin } from '@/lib/api-auth';
-import { isValidSlug } from '@/lib/auth';
+import { after, NextRequest, NextResponse } from 'next/server';
+import {
+  hasAdminSession,
+  isSuperadmin,
+  requireSuperadmin,
+} from '@/lib/api-auth';
+import { ADMIN_SESSION_MAX_AGE, createSessionToken } from '@/lib/auth';
 import { rateLimit, clientIp, TOO_MANY } from '@/lib/rate-limit';
 import {
+  createTenantWithDefaults,
   getAllTenants,
   getTenantBySlug,
-  createTenant,
-  createScreen,
-  createCategory,
-  createProduct,
-  upsertMobilePromo,
+  toPublicTenant,
 } from '@/lib/db/queries';
-
 import { checkTenantLicense } from '@/lib/license';
+import { createTenantSchema, formatZodError } from '@/lib/validation';
+import { isMailerConfigured, sendWelcomeEmail } from '@/lib/mailer';
+
+function isHttps(req: NextRequest): boolean {
+  return req.headers.get('x-forwarded-proto') === 'https' || req.nextUrl.protocol === 'https:';
+}
 
 export async function GET(req: NextRequest) {
   try {
-    const slug = req.nextUrl.searchParams.get('slug');
+    const slug = req.nextUrl.searchParams.get('slug')?.trim().toLowerCase();
     if (slug) {
-      const tenant = await getTenantBySlug(slug, isSuperadmin(req) || hasAdminSession(req, slug));
+      const tenant = await getTenantBySlug(slug);
       if (!tenant) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+
+      const privileged = isSuperadmin(req) || hasAdminSession(req, slug);
+      if (!privileged) {
+        return NextResponse.json(toPublicTenant(tenant));
+      }
       const lic = checkTenantLicense(tenant);
       return NextResponse.json({
         ...tenant,
         isLicenseExpired: lic.isExpired,
       });
     }
+
     const denied = requireSuperadmin(req);
     if (denied) return denied;
+
     const tenants = await getAllTenants();
     const enriched = tenants.map((t) => ({
       ...t,
@@ -38,119 +51,110 @@ export async function GET(req: NextRequest) {
     }));
     return NextResponse.json(enriched);
   } catch (err: unknown) {
-    console.error('[API]', err);
+    console.error('[API GET /tenants]', err);
     return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
     const superadmin = isSuperadmin(req);
-    if (!superadmin && !rateLimit(`register:${clientIp(req)}`, 5, 60 * 60 * 1000)) {
+    if (!superadmin && !(await rateLimit(`register:${clientIp(req)}`, 5, 60 * 60 * 1000))) {
       return NextResponse.json(TOO_MANY, { status: 429 });
     }
-    if (typeof body.slug !== 'string' || !isValidSlug(body.slug)) {
-      return NextResponse.json({ error: 'Slug inválido: usa 2-60 caracteres en minúsculas, números o guiones.' }, { status: 400 });
-    }
-    const day = 24 * 60 * 60 * 1000;
-    const adminPin = /^\d{6}$/.test(String(body.adminPin ?? '')) ? String(body.adminPin) : String(crypto.randomInt(100000, 1000000));
 
-    // Validar slug duplicado
-    if (body.slug) {
-      const existing = await getTenantBySlug(body.slug);
-      if (existing) {
-        return NextResponse.json({ error: `El slug '${body.slug}' ya está en uso. Elige otro.` }, { status: 400 });
-      }
+    const raw = await req.json();
+    const parsed = createTenantSchema.safeParse(raw);
+    if (!parsed.success) {
+      return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 });
     }
 
-    // 1. Crear tenant
-    const tenant = await createTenant({
-      licenseKey: (superadmin && body.licenseKey) || `LCN-${new Date().getFullYear()}-${crypto.randomInt(100000, 1000000)}`,
-      slug: body.slug,
-      businessName: body.businessName,
-      logoUrl: body.logoUrl || null,
-      ownerEmail: body.ownerEmail,
-      phone: body.phone || null,
-      currency: body.currency || 'MXN',
-      licenseStatus: superadmin ? (body.licenseStatus || 'active') : 'trial',
-      trialEndsAt: (superadmin && body.trialEndsAt) || new Date(Date.now() + 14 * day).toISOString(),
-      licenseExpiresAt: (superadmin && body.licenseExpiresAt) || new Date(Date.now() + (superadmin ? 365 : 14) * day).toISOString(),
-      maxScreens: superadmin ? (body.maxScreens || 3) : 3,
-      maxBanners: superadmin ? (body.maxBanners || 10) : 10,
-      isPremiumEnabled: true,
-      adminPin,
+    const data = parsed.data;
+    const existing = await getTenantBySlug(data.slug);
+    if (existing) {
+      return NextResponse.json(
+        { error: `El enlace '${data.slug}' ya está en uso. Elige otro.` },
+        { status: 409 },
+      );
+    }
+
+    const dayMs = 24 * 60 * 60 * 1000;
+    const adminPinPlain = data.adminPin ?? String(crypto.randomInt(100000, 1000000));
+    const licenseStatus = superadmin ? (data.licenseStatus ?? 'active') : 'trial';
+    const trialEndsAt =
+      (superadmin && data.trialEndsAt) || new Date(Date.now() + 14 * dayMs).toISOString();
+    const licenseExpiresAt =
+      (superadmin && data.licenseExpiresAt) ||
+      new Date(Date.now() + (superadmin ? 365 : 14) * dayMs).toISOString();
+
+    const { tenant, firstScreen } = await createTenantWithDefaults({
+      licenseKey:
+        (superadmin && data.licenseKey) ||
+        `LCN-${new Date().getFullYear()}-${crypto.randomInt(100000, 1000000)}`,
+      slug: data.slug,
+      businessName: data.businessName,
+      logoUrl: data.logoUrl ?? null,
+      ownerEmail: data.ownerEmail,
+      phone: data.phone ?? null,
+      currency: data.currency ?? 'MXN',
+      licenseStatus,
+      trialEndsAt,
+      licenseExpiresAt,
+      maxScreens: superadmin ? (data.maxScreens ?? 3) : 3,
+      maxBanners: superadmin ? (data.maxBanners ?? 10) : 10,
+      adminPinPlain,
+      withDemoData: Boolean(data.withDemoData),
     });
 
-    // 2. Crear las 3 pantallas base con sus códigos únicos
-    const slotNames = ['Mostrador', 'Terraza / Bar', 'Comedor / Entrada'];
-    for (let i = 0; i < 3; i++) {
-      const randomCode = `TV-${crypto.randomInt(100000, 1000000)}`;
-      await createScreen({
-        tenantId: tenant.id,
-        screenName: `Pantalla ${i + 1} - ${slotNames[i]}`,
-        pairingCode: randomCode,
-        isPaired: false,
-        displayMode: 'super',
-        orientation: 'landscape',
-        carouselIntervalSeconds: 8,
-        liveVideoUrl: '',
-        loopVideoUrl: '',
-        livePipIntervalMinutes: 3,
-        livePipDurationSeconds: 15,
-        qrEnabled: true,
-        tickerEnabled: true,
-        tickerText: `¡Bienvenidos a ${tenant.businessName}! Pregunta por nuestras promociones del día.`,
+    // Enviar correo de bienvenida de forma asíncrona si Google SMTP está configurado
+    if (isMailerConfigured()) {
+      const origin = (process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin).replace(/\/$/, '');
+      after(async () => {
+        try {
+          await sendWelcomeEmail({
+            businessName: tenant.businessName,
+            ownerEmail: tenant.ownerEmail,
+            adminUrl: `${origin}/admin/${tenant.slug}`,
+            menuUrl: `${origin}/m/${tenant.slug}`,
+            tvUrl: `${origin}/tv/${tenant.slug}`,
+            adminPin: adminPinPlain,
+            pairingCode: firstScreen.pairingCode || null,
+            screenName: firstScreen.screenName || null,
+            licenseStatus: tenant.licenseStatus,
+            trialEndsAt: tenant.trialEndsAt,
+          });
+        } catch (mailErr) {
+          console.error('[POST /tenants] Error enviando correo de bienvenida:', mailErr);
+        }
       });
     }
 
-    const withDemoData = Boolean(body.withDemoData);
+    const res = NextResponse.json(
+      {
+        ...tenant,
+        adminPin: adminPinPlain, // Devuelto una sola vez al crear la cuenta
+        firstScreenCode: firstScreen.pairingCode,
+        firstScreenName: firstScreen.screenName,
+        emailQueued: isMailerConfigured(),
+      },
+      { status: 201 },
+    );
 
-    if (withDemoData) {
-      // 3. Crear una categoría inicial de bienvenida
-      const category = await createCategory({
-        tenantId: tenant.id,
-        name: 'Especialidades',
-        sortOrder: 1,
-        isActive: true,
-      });
-
-      // 4. Crear un producto de muestra para que no esté vacía la pantalla
-      await createProduct({
-        tenantId: tenant.id,
-        categoryId: category.id,
-        name: 'Combo Especial de la Casa',
-        description: 'Platillo destacado con bebida incluida. ¡Pruébalo hoy!',
-        price: 149.00,
-        originalPrice: 189.00,
-        badge: 'POPULAR',
-        imageUrl: '',
-        isAvailable: true,
-        isFeatured: true,
-        isMonthlyPromo: false,
-        sortOrder: 1,
-      });
-
-      // 5. Configuración inicial del popup móvil demo
-      await upsertMobilePromo(tenant.id, {
-        popupEnabled: true,
-        popupTitle: `¡Bienvenido a ${tenant.businessName}!`,
-        popupDescription: 'Escanea, ordena y disfruta nuestras promociones exclusivas.',
-        popupButtonText: 'Ver Carta',
-      });
-    } else {
-      // Configuración inicial limpia sin datos demo
-      await upsertMobilePromo(tenant.id, {
-        popupEnabled: false,
-        popupTitle: '',
-        popupDescription: '',
-        popupButtonText: 'Ver Catálogo',
+    // Si fue auto-registro desde la landing, iniciar sesión automáticamente (sin doble login)
+    if (!superadmin) {
+      const token = createSessionToken({ role: 'admin', slug: tenant.slug });
+      res.cookies.set(`ptv_admin_${tenant.slug}`, token, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: isHttps(req),
+        path: '/',
+        maxAge: ADMIN_SESSION_MAX_AGE,
       });
     }
 
-    return NextResponse.json(tenant, { status: 201 });
+    return res;
   } catch (err: unknown) {
-    console.error('[API]', err);
+    console.error('[API POST /tenants]', err);
     return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
   }
 }

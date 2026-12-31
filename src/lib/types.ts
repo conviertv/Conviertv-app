@@ -18,9 +18,9 @@ export type FusionRole =
 
 /**
  * FusionLayout define cómo se organiza el contenido entre pantallas:
- * - 'panoramic'       → Un solo lienzo ultrawide dividido entre pantallas (videowall continuo)
+ * - 'panoramic'      → Un solo lienzo ultrawide dividido entre 2, 3 o 4 pantallas (videowall continuo)
  * - 'complementary'  → Catálogo principal | Video/spot central | Promos & QR
- * - 'category_split' → Cada pantalla muestra productos de una categoría diferente (Menú de secciones)
+ * - 'category_split' → Cada pantalla muestra artículos de una categoría diferente
  */
 export type FusionLayout = 'panoramic' | 'complementary' | 'category_split';
 
@@ -29,20 +29,42 @@ export interface Tenant {
   licenseKey: string;
   slug: string;
   businessName: string;
-  logoUrl?: string;
+  logoUrl?: string | null;
   ownerEmail: string;
-  phone?: string;
-  currency?: string; // Por defecto 'MXN' o '$'
+  phone?: string | null;
+  currency?: string | null; // Por defecto 'MXN'
   licenseStatus: LicenseStatus;
   trialEndsAt: string;
-  licenseExpiresAt?: string;
+  licenseExpiresAt?: string | null;
   maxScreens: number;
   maxBanners: number;
-  isPremiumEnabled: boolean; // Habilita CADENA y REPRODUCTOR
+  isPremiumEnabled: boolean;
   totalQrScans: number;
-  adminPin?: string;         // PIN de 6 dígitos para acceso al panel admin (protegido)
+  contentVersion: number;
+  pauseNote?: string | null;
+  adminPin?: string;         // Solo expuesto en contextos autenticados internos cuando aplica
   createdAt: string;
   isLicenseExpired?: boolean; // Calculado dinámicamente según fechas
+  // Conteos opcionales para panel Superadmin
+  pairedScreensCount?: number;
+  totalScreensCount?: number;
+  bannersCount?: number;
+  productsCount?: number;
+}
+
+/** Proyección pública segura para /tv/[slug] y /m/[slug] (sin email, PIN ni llave de licencia). */
+export interface PublicTenant {
+  id: string;
+  slug: string;
+  businessName: string;
+  logoUrl?: string | null;
+  phone?: string | null;
+  currency?: string | null;
+  licenseStatus: LicenseStatus;
+  trialEndsAt: string;
+  licenseExpiresAt?: string | null;
+  contentVersion: number;
+  isLicenseExpired: boolean;
 }
 
 export interface Screen {
@@ -50,16 +72,16 @@ export interface Screen {
   tenantId: string;
   pairingCode: string;
   isPaired: boolean;
-  pairedAt?: string;         // Fecha en que se emparejó la TV
-  deviceLabel?: string;      // Nombre del dispositivo: "TV Sala Principal"
+  pairedAt?: string | null;
+  deviceLabel?: string | null;
   screenName: string;
   displayMode: DisplayMode;
   orientation: ScreenOrientation;
   carouselIntervalSeconds: number;
-  liveVideoUrl?: string;
+  liveVideoUrl?: string | null;
   livePipIntervalMinutes: number;
   livePipDurationSeconds: number;
-  loopVideoUrl?: string; // Para plantilla CADENA (micro-clip en bucle)
+  loopVideoUrl?: string | null;
   qrEnabled: boolean;
   tickerEnabled: boolean;
   tickerText: string;
@@ -70,13 +92,16 @@ export interface Screen {
   assignedCategoryId?: string | null;
 }
 
+/** Proyección pública de pantalla para /api/tv/sync (sin pairingCode). */
+export type PublicScreen = Omit<Screen, 'pairingCode'>;
+
 export interface Category {
   id: string;
   tenantId: string;
   name: string;
   sortOrder: number;
-  timeStart?: string; // ej. '07:00' (Dayparting)
-  timeEnd?: string;   // ej. '12:00'
+  timeStart?: string | null; // ej. '07:00' (Dayparting)
+  timeEnd?: string | null;   // ej. '12:00' (soporta nocturno ej. '22:00'–'04:00')
   isActive?: boolean;
 }
 
@@ -87,12 +112,12 @@ export interface Product {
   name: string;
   description: string;
   price: number;
-  originalPrice?: number; // Para mostrar tachado en promociones
+  originalPrice?: number | null;
+  badge?: string | null;
   imageUrl: string;
-  badge?: string;         // Etiqueta destacada: 'POPULAR', 'NUEVO', '2x1', etc.
   isAvailable: boolean;
-  isFeatured: boolean;    // Destacado en TV
-  isMonthlyPromo: boolean;// Promo del mes en app cliente
+  isFeatured: boolean;
+  isMonthlyPromo: boolean;
   viewsCount: number;
   sortOrder: number;
   updatedAt: string;
@@ -101,7 +126,7 @@ export interface Product {
 export interface PromoBanner {
   id: string;
   tenantId: string;
-  title?: string;
+  title?: string | null;
   imageUrl: string;
   orientation: ScreenOrientation;
   isActive: boolean;
@@ -114,7 +139,6 @@ export interface MobilePromoConfig {
   popupEnabled: boolean;
   popupTitle: string;
   popupDescription: string;
-  popupImageUrl?: string;
+  popupImageUrl?: string | null;
   popupButtonText: string;
 }
-

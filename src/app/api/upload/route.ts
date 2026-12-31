@@ -1,137 +1,120 @@
-import { NextRequest, NextResponse } from 'next/server';
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+import crypto from 'crypto';
 import { writeFile, mkdir } from 'fs/promises';
 import path from 'path';
-import { uploadToCloudinary, isCloudinaryConfigured } from '@/lib/cloudinary';
-import { hasAnySession, unauthorized } from '@/lib/api-auth';
+import { NextRequest, NextResponse } from 'next/server';
+import { resolveUploadTenant } from '@/lib/api-auth';
 import { rateLimit, clientIp, TOO_MANY } from '@/lib/rate-limit';
+import { isR2Configured, uploadBufferToR2 } from '@/lib/r2';
+import {
+  ALLOWED_IMAGE_MIME,
+  ALLOWED_VIDEO_MIME,
+  MAX_IMAGE_BYTES,
+  MAX_VIDEO_BYTES,
+} from '@/lib/validation';
 
-export const runtime = 'nodejs';
+const MIME_TO_EXT: Record<string, string> = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+  'video/mp4': '.mp4',
+  'video/webm': '.webm',
+  'video/quicktime': '.mov',
+};
 
-const ALLOWED_IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-const ALLOWED_VIDEO = ['video/mp4', 'video/webm', 'video/quicktime'];
-const ALLOWED_EXT = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.mp4', '.webm', '.mov'];
-
-// Límite de tamaño: 20 MB para imágenes, 60 MB para videos
-const MAX_IMAGE_SIZE = 20 * 1024 * 1024; // 20 MB
-const MAX_VIDEO_SIZE = 60 * 1024 * 1024; // 60 MB
+const ALLOWED_FOLDERS = new Set(['products', 'banners', 'logos', 'videos', 'promo', 'media']);
 
 export async function POST(request: NextRequest) {
   try {
-    if (!hasAnySession(request)) return unauthorized();
-    if (!rateLimit(`upload:${clientIp(request)}`, 60, 60 * 60 * 1000)) {
+    if (!(await rateLimit(`upload:${clientIp(request)}`, 60, 60 * 60 * 1000))) {
       return NextResponse.json(TOO_MANY, { status: 429 });
     }
+
     const formData = await request.formData();
     const file = formData.get('file') as File | null;
-    const rawFolder = (formData.get('folder') as string) || '';
-    // Carpeta controlada por el servidor: se ignora cualquier ruta sospechosa del cliente
-    const sub = /^[a-zA-Z0-9_-]{1,40}(\/[a-zA-Z0-9_-]{1,40})?$/.test(rawFolder.replace(/^pantalla-tv\//, '')) ? rawFolder.replace(/^pantalla-tv\//, '') : 'media';
-    const folder = `pantalla-tv/${sub}`;
+    const requestedTenantId = (formData.get('tenantId') as string | null) ?? null;
+    const rawFolder = ((formData.get('folder') as string) || 'media').trim().toLowerCase();
+    const folder = ALLOWED_FOLDERS.has(rawFolder) ? rawFolder : 'media';
+
+    const { tenantId, error } = await resolveUploadTenant(request, requestedTenantId);
+    if (error || !tenantId) return error ?? NextResponse.json({ error: 'No autorizado' }, { status: 401 });
 
     if (!file) {
-      return NextResponse.json(
-        { error: 'No se seleccionó ningún archivo para subir.' },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: 'No se seleccionó ningún archivo.' }, { status: 400 });
     }
 
-    // Validar tipo de archivo (imágenes y videos)
     const mimeType = file.type || '';
-    const isImage = ALLOWED_IMAGE.includes(mimeType);
-    const isVideo = ALLOWED_VIDEO.includes(mimeType);
-
+    const isImage = (ALLOWED_IMAGE_MIME as readonly string[]).includes(mimeType);
+    const isVideo = (ALLOWED_VIDEO_MIME as readonly string[]).includes(mimeType);
     if (!isImage && !isVideo) {
       return NextResponse.json(
-        { error: 'Formato no soportado. Solo se permiten imágenes (JPG, PNG, WebP, GIF) y videos (MP4, WebM, MOV).' },
-        { status: 400 }
+        { error: 'Formato no soportado. Usa JPG, PNG, WebP, GIF, MP4, WebM o MOV.' },
+        { status: 400 },
       );
     }
 
-    // Validar tamaño según tipo
-    const maxSize = isVideo ? MAX_VIDEO_SIZE : MAX_IMAGE_SIZE;
-    const maxLabel = isVideo ? '60 MB' : '20 MB';
+    const maxSize = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
     if (file.size > maxSize) {
       return NextResponse.json(
-        { error: `El archivo excede el tamaño máximo permitido (${maxLabel} para ${isVideo ? 'videos' : 'imágenes'}).` },
-        { status: 400 }
+        { error: `El archivo excede el máximo permitido (${isVideo ? '80 MB' : '15 MB'}).` },
+        { status: 400 },
       );
     }
 
-    const bytes = await file.arrayBuffer();
-    const buffer = Buffer.from(bytes);
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // ALMACENAMIENTO: Cloudinary CDN (producción) o local (desarrollo/fallback)
-    // ─────────────────────────────────────────────────────────────────────────
-    if (isCloudinaryConfigured()) {
-      // ── CLOUDINARY (Producción) ──────────────────────────────────────────
-      const originalName = file.name || 'media';
-      const ext = path.extname(originalName);
-      const cleanBaseName = path
-        .basename(originalName, ext)
+    const ext = MIME_TO_EXT[mimeType] ?? (isImage ? '.webp' : '.mp4');
+    const cleanBase =
+      path
+        .basename(file.name || 'media', path.extname(file.name || ''))
         .toLowerCase()
         .replace(/[^a-z0-9_-]/g, '')
-        .slice(0, 30) || 'media';
-      const filename = `${cleanBaseName}-${Date.now()}`;
+        .slice(0, 32) || 'media';
+    const uniqueName = `${cleanBase}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}${ext}`;
+    const buffer = Buffer.from(await file.arrayBuffer());
 
-      const result = await uploadToCloudinary(buffer, mimeType, folder, filename);
-
+    if (isR2Configured()) {
+      const key = `tenants/${tenantId}/${folder}/${uniqueName}`;
+      const uploaded = await uploadBufferToR2({ key, buffer, contentType: mimeType });
       return NextResponse.json({
         success: true,
-        url: result.url,
-        storage: 'cloudinary',
-        filename: result.publicId,
+        url: uploaded.publicUrl,
+        storage: 'r2',
+        filename: uploaded.key,
         size: file.size,
-        optimizedBytes: result.bytes,
-        width: result.width,
-        height: result.height,
-        format: result.format,
-        isImage,
-        isVideo,
-      });
-
-    } else {
-      // ── LOCAL FALLBACK (Solo para desarrollo local) ─────────────────────
-      // ⚠️  ADVERTENCIA: Las imágenes guardadas localmente se PERDERÁN
-      //     en cada redeploy de Docker. Configura Cloudinary en producción.
-      console.warn(
-        '[UPLOAD] Cloudinary no configurado. Guardando en public/uploads (solo para desarrollo local). ' +
-        'Configura CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY y CLOUDINARY_API_SECRET para producción.'
-      );
-
-      const uploadDir = path.join(process.cwd(), 'public', 'uploads');
-      await mkdir(uploadDir, { recursive: true });
-
-      const originalName = file.name || 'archivo';
-      const rawExt = path.extname(originalName).toLowerCase();
-      const ext = ALLOWED_EXT.includes(rawExt) ? rawExt : (isImage ? '.jpg' : '.mp4');
-      const cleanBaseName = path
-        .basename(originalName, ext)
-        .toLowerCase()
-        .replace(/[^a-z0-9_-]/g, '')
-        .slice(0, 30) || 'media';
-
-      const uniqueId = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
-      const filename = `${cleanBaseName}-${uniqueId}${ext}`;
-      const filePath = path.join(uploadDir, filename);
-
-      await writeFile(filePath, buffer);
-
-      return NextResponse.json({
-        success: true,
-        url: `/uploads/${filename}`,
-        storage: 'local',
-        filename,
-        size: file.size,
-        warning: 'Imagen guardada localmente. Configura Cloudinary para producción.',
         isImage,
         isVideo,
       });
     }
 
-  } catch (error: unknown) {
-    console.error('Error al procesar subida de archivo:', error);
-    const message = error instanceof Error ? error.message : 'Error interno al guardar el archivo.';
-    return NextResponse.json({ error: message }, { status: 500 });
+    if (process.env.NODE_ENV === 'production') {
+      return NextResponse.json(
+        {
+          error:
+            'Cloudflare R2 no está configurado en producción. Agrega R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME y R2_PUBLIC_URL.',
+        },
+        { status: 503 },
+      );
+    }
+
+    // Fallback exclusivamente para desarrollo local sin credenciales R2 configuradas todavía
+    const uploadDir = path.join(process.cwd(), 'public', 'uploads', tenantId, folder);
+    await mkdir(uploadDir, { recursive: true });
+    await writeFile(path.join(uploadDir, uniqueName), buffer);
+
+    return NextResponse.json({
+      success: true,
+      url: `/uploads/${tenantId}/${folder}/${uniqueName}`,
+      storage: 'local',
+      filename: uniqueName,
+      size: file.size,
+      warning: 'Archivo guardado localmente (solo desarrollo). Configura Cloudflare R2 para producción.',
+      isImage,
+      isVideo,
+    });
+  } catch (err: unknown) {
+    console.error('[API /upload]', err);
+    return NextResponse.json({ error: 'Error interno al procesar el archivo.' }, { status: 500 });
   }
 }
